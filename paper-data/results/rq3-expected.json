@@ -1,0 +1,250 @@
+{
+ "schema": "native-v2-consistency-ablation-paper/1",
+ "cases": 19555,
+ "source_valid": 17896,
+ "violating": 12270,
+ "quiet": 5626,
+ "source_rejections": 1659,
+ "paired_replays": 196856,
+ "property_names": {
+  "P1": "Freshness",
+  "P2": "Snapshot",
+  "P3": "Monotonic reads",
+  "P4": "Causal handoff",
+  "P5": "Write ownership",
+  "P6": "Declared reads",
+  "P7": "RMW freshness",
+  "P8": "At-most-once wake",
+  "P9": "Observation integrity"
+ },
+ "views": [
+  "F",
+  "-W",
+  "-C",
+  "-I",
+  "-W-I-C",
+  "-R",
+  "-steps",
+  "-W-I-C-R",
+  "-W-steps",
+  "-W-I-C-steps",
+  "-W-I"
+ ],
+ "survival": {
+  "F": 12270,
+  "-W": 12270,
+  "-C": 11861,
+  "-I": 8371,
+  "-W-I-C": 8078,
+  "-R": 4883,
+  "-steps": 828,
+  "-W-I-C-R": 4112,
+  "-W-steps": 828,
+  "-W-I-C-steps": 0,
+  "-W-I": 8371
+ },
+ "properties": {
+  "P1": {
+   "n": 2631,
+   "still": {
+    "F": 2631,
+    "-W": 2631,
+    "-C": 2631,
+    "-I": 0,
+    "-W-I-C": 0,
+    "-R": 0,
+    "-steps": 0,
+    "-W-I-C-R": 0,
+    "-W-steps": 0,
+    "-W-I-C-steps": 0,
+    "-W-I": 0
+   }
+  },
+  "P2": {
+   "n": 1610,
+   "still": {
+    "F": 1610,
+    "-W": 1610,
+    "-C": 1610,
+    "-I": 0,
+    "-W-I-C": 0,
+    "-R": 0,
+    "-steps": 0,
+    "-W-I-C-R": 0,
+    "-W-steps": 0,
+    "-W-I-C-steps": 0,
+    "-W-I": 0
+   }
+  },
+  "P3": {
+   "n": 1191,
+   "still": {
+    "F": 1191,
+    "-W": 1191,
+    "-C": 1191,
+    "-I": 0,
+    "-W-I-C": 0,
+    "-R": 0,
+    "-steps": 0,
+    "-W-I-C-R": 0,
+    "-W-steps": 0,
+    "-W-I-C-steps": 0,
+    "-W-I": 0
+   }
+  },
+  "P4": {
+   "n": 1892,
+   "still": {
+    "F": 1892,
+    "-W": 1892,
+    "-C": 0,
+    "-I": 0,
+    "-W-I-C": 0,
+    "-R": 642,
+    "-steps": 642,
+    "-W-I-C-R": 0,
+    "-W-steps": 642,
+    "-W-I-C-steps": 0,
+    "-W-I": 0
+   }
+  },
+  "P5": {
+   "n": 4112,
+   "still": {
+    "F": 4112,
+    "-W": 4112,
+    "-C": 4112,
+    "-I": 4112,
+    "-W-I-C": 4112,
+    "-R": 4112,
+    "-steps": 0,
+    "-W-I-C-R": 4112,
+    "-W-steps": 0,
+    "-W-I-C-steps": 0,
+    "-W-I": 4112
+   }
+  },
+  "P6": {
+   "n": 3966,
+   "still": {
+    "F": 3966,
+    "-W": 3966,
+    "-C": 3966,
+    "-I": 3966,
+    "-W-I-C": 3966,
+    "-R": 0,
+    "-steps": 0,
+    "-W-I-C-R": 0,
+    "-W-steps": 0,
+    "-W-I-C-steps": 0,
+    "-W-I": 3966
+   }
+  },
+  "P7": {
+   "n": 384,
+   "still": {
+    "F": 384,
+    "-W": 384,
+    "-C": 384,
+    "-I": 0,
+    "-W-I-C": 0,
+    "-R": 0,
+    "-steps": 0,
+    "-W-I-C-R": 0,
+    "-W-steps": 0,
+    "-W-I-C-steps": 0,
+    "-W-I": 0
+   }
+  },
+  "P8": {
+   "n": 293,
+   "still": {
+    "F": 293,
+    "-W": 293,
+    "-C": 0,
+    "-I": 293,
+    "-W-I-C": 0,
+    "-R": 293,
+    "-steps": 293,
+    "-W-I-C-R": 0,
+    "-W-steps": 293,
+    "-W-I-C-steps": 0,
+    "-W-I": 293
+   }
+  },
+  "P9": {
+   "n": 1391,
+   "still": {
+    "F": 1391,
+    "-W": 1391,
+    "-C": 1098,
+    "-I": 293,
+    "-W-I-C": 0,
+    "-R": 293,
+    "-steps": 293,
+    "-W-I-C-R": 0,
+    "-W-steps": 293,
+    "-W-I-C-steps": 0,
+    "-W-I": 293
+   }
+  }
+ },
+ "origins": {
+  "application-execution": {
+   "faults": 8104,
+   "controls": 5526,
+   "source_rejections": 0,
+   "still": {
+    "F": 8104,
+    "-W": 8104,
+    "-C": 7974,
+    "-I": 7958,
+    "-W-I-C": 7944,
+    "-R": 4079,
+    "-steps": 92,
+    "-W-I-C-R": 4044,
+    "-W-steps": 92,
+    "-W-I-C-steps": 0,
+    "-W-I": 7958
+   }
+  },
+  "capture-defect": {
+   "faults": 4008,
+   "controls": 0,
+   "source_rejections": 1659,
+   "still": {
+    "F": 4008,
+    "-W": 4008,
+    "-C": 3729,
+    "-I": 279,
+    "-W-I-C": 0,
+    "-R": 736,
+    "-steps": 736,
+    "-W-I-C-R": 0,
+    "-W-steps": 736,
+    "-W-I-C-steps": 0,
+    "-W-I": 279
+   }
+  },
+  "api-execution": {
+   "faults": 158,
+   "controls": 100,
+   "source_rejections": 0,
+   "still": {
+    "F": 158,
+    "-W": 158,
+    "-C": 158,
+    "-I": 134,
+    "-W-I-C": 134,
+    "-R": 68,
+    "-steps": 0,
+    "-W-I-C-R": 68,
+    "-W-steps": 0,
+    "-W-I-C-steps": 0,
+    "-W-I": 134
+   }
+  }
+ },
+ "per_property_denominator": "Cases raising that property in F; numerator retains that same property.",
+ "overall_denominator": "All independently labelled faults; every fault raises a finding in F."
+}

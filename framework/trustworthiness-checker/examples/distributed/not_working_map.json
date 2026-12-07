@@ -1,0 +1,38 @@
+{
+  "R1Odom": [
+    "/tb1/odomThrot",
+    "Odom"
+  ],
+  "R2Odom": [
+    "/tb2/odomThrot",
+    "Odom"
+  ],
+  "R3Odom": [
+    "/tb3/odomThrot",
+    "Odom"
+  ],
+  "R4Odom": [
+    "/tb4/odomThrot",
+    "Odom"
+  ],
+  "ConveyorSystem": [
+    "/ConveyorSystem",
+    "Int32"
+  ],
+  "StackerCrane": [
+    "/StackerCrane",
+    "Int32"
+  ],
+  "VerticalLift": [
+    "/VerticalLift",
+    "Int32"
+  ],
+  "HorizontalCarousel": [
+    "/HorizontalCarousel",
+    "Int32"
+  ],
+  "c": [
+    "/c",
+    "Bool"
+  ]
+}

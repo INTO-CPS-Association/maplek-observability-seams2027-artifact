@@ -1,0 +1,4 @@
+*.pdf binary
+
+# Preserve exact measured bytes and their recorded hashes.
+talks/screw-detection-v4/latency/*.csv -text whitespace=cr-at-eol

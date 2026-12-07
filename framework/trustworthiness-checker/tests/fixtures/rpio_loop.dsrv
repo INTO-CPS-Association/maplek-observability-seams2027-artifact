@@ -1,0 +1,45 @@
+use experimental::high_level_dsrv
+use experimental::{newtypes}
+
+mod rpio_knowledge
+use rpio_knowledge
+use rpio::maplek
+use rpio::maplek::*
+use rpio::journal::timing
+use rpio::journal::{self, Role, ServiceOutcome}
+use std::option::{self, Option}
+
+newtype JournalTime = Unit
+
+in observation: timing::Observation<rpio_knowledge::Knowledge, rpio_knowledge::Message, rpio_knowledge::Trigger, JournalTime>
+aux loop = rpio::maplek::loop(observation)
+aux plan_timing = rpio::journal::timing::activation_timing::<Role::Plan>(observation)
+aux swap_timing = rpio::journal::timing::service_timing::<"swap_model">(observation)
+aux selected_handoff: Option<timing::Transfer> = match(rpio::journal::timing::record_of(observation)) {
+  Some(Phase({ activation, step: Event({ topic: "plan_generated", sequence_no, .. }), .. })) ->
+    Some({ predecessor: activation, successor: Role::Legitimate,
+           wake: { activation: rpio::journal::identity(activation), sequence_no } }),
+  _ -> None,
+}
+aux plan_handoff = rpio::journal::timing::handoff(observation, selected_handoff, None)
+
+out cycle_active: Bool = matches(loop.cycle, Active(_))
+out episode_active: Bool = matches(loop.episode, Active(_))
+out moved: Bool = matches(loop.cycle_step, Moved(_))
+out episode_moved: Bool = matches(loop.episode_step, Moved(_))
+out episode_closed: Bool = matches(loop.episode_step, Closed(_))
+out protocol_followed: Bool = loop.protocol_followed
+out plan_pending: Bool = plan_timing.pending
+out plan_ended: Bool = plan_timing.ended
+out plan_overlapping_start: Bool = plan_timing.overlapping_start
+out plan_has_span: Bool = std::option::is_some(plan_timing.span)
+out swap_pending: Bool = swap_timing.pending
+out swap_completed: Bool = match(swap_timing.ended) {
+  Some(Completed(Delivered)) -> true,
+  _ -> false,
+}
+out swap_has_span: Bool = std::option::is_some(swap_timing.span)
+out handoff_pending: Bool = plan_handoff.pending
+out handoff_gap: Bool = match(plan_handoff.terminal) { Some(Gap(_)) -> true, _ -> false }
+out handoff_overlap: Bool = match(plan_handoff.terminal) { Some(Overlap) -> true, _ -> false }
+out handoff_has_span: Bool = std::option::is_some(plan_handoff.span)

@@ -1,0 +1,19 @@
+{
+  "sources": {
+    "journal": {
+      "kind": "rpio-observation-clock-file",
+      "variable": "observation",
+      "journal_clock": "turtlebot.journal",
+      "files": [
+        "examples/turtlebot-maplek/false-anomaly.jsonl"
+      ],
+      "capture_checks": [
+        {
+          "records": 26,
+          "sha256": "231c2e0ac047ce8e576afd376e9cd5379d2ef14d70426c0526d01f057de7e6c1",
+          "journal_clock": "turtlebot.journal"
+        }
+      ]
+    }
+  }
+}

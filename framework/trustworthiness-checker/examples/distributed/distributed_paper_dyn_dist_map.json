@@ -1,0 +1,102 @@
+{
+  "R1Odom": [
+    "/tb1/odomThrot",
+    "Odom"
+  ],
+  "R2Odom": [
+    "/tb2/odomThrot",
+    "Odom"
+  ],
+  "R3Odom": [
+    "/tb3/odomThrot",
+    "Odom"
+  ],
+  "R4Odom": [
+    "/tb4/odomThrot",
+    "Odom"
+  ],
+  "ConveyorSystem": [
+    "/ConveyorSystem",
+    "Int32"
+  ],
+  "StackerCrane": [
+    "/StackerCrane",
+    "Int32"
+  ],
+  "VerticalLift": [
+    "/VerticalLift",
+    "Int32"
+  ],
+  "HorizontalCarousel": [
+    "/HorizontalCarousel",
+    "Int32"
+  ],
+  "c": [
+    "/c",
+    "Bool"
+  ],
+  "aabbR1C": [
+    "/aabbR1C",
+    "Bool"
+  ],
+  "aabbR2C": [
+    "/aabbR2C",
+    "Bool"
+  ],
+  "aabbR3C": [
+    "/aabbR3C",
+    "Bool"
+  ],
+  "aabbR4C": [
+    "/aabbR4C",
+    "Bool"
+  ],
+  "aabbR1S": [
+    "/aabbR1S",
+    "Bool"
+  ],
+  "aabbR2S": [
+    "/aabbR2S",
+    "Bool"
+  ],
+  "aabbR3S": [
+    "/aabbR3S",
+    "Bool"
+  ],
+  "aabbR4S": [
+    "/aabbR4S",
+    "Bool"
+  ],
+  "aabbR1V": [
+    "/aabbR1V",
+    "Bool"
+  ],
+  "aabbR2V": [
+    "/aabbR2V",
+    "Bool"
+  ],
+  "aabbR3V": [
+    "/aabbR3V",
+    "Bool"
+  ],
+  "aabbR4V": [
+    "/aabbR4V",
+    "Bool"
+  ],
+  "aabbR1H": [
+    "/aabbR1H",
+    "Bool"
+  ],
+  "aabbR2H": [
+    "/aabbR2H",
+    "Bool"
+  ],
+  "aabbR3H": [
+    "/aabbR3H",
+    "Bool"
+  ],
+  "aabbR4H": [
+    "/aabbR4H",
+    "Bool"
+  ]
+}

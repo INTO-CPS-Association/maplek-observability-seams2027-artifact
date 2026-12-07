@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 7e4b5355c8caa0736765ce578713527038f0cbe6896d701108091261e1bd53ed # shrinks to budget = None, ticks = [DeadlineTick { open: None, close: None, cancel: None, now_us: Some(0), at_us: Some(0) }]

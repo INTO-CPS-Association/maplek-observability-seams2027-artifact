@@ -1,0 +1,31 @@
+# Minimum runtime dependencies for the MAPLE-K screw-detection simulation.
+#
+# Install with:
+#   pip install -r requirements.txt
+#
+# Then run:
+#   python simulation.py
+#
+# No CUDA, no RealSense SDK, no UR robot libraries, no YOLO weights required.
+
+numpy>=1.20
+opencv-python>=4.5
+PyYAML>=5.4
+
+# Distributed MAPLE-K bus - managing_system/nodes.py imports rpclpy directly.
+# A redis server must be reachable on localhost:6379 at runtime.
+# rpclpy does not declare dash/plotly itself, but its DashboardApp
+# (run_dashboard) imports them, so we pin dash here (plotly comes with it).
+rpclpy>=1.0.1
+redis>=4.0
+dash>=2.0
+
+# ---------------------------------------------------------------------------
+# Not needed for the simulation - listed here for the real-hardware port only:
+#   pyrealsense2      # RealSense camera SDK (real camera adapter)
+#   ultralytics       # YOLO model runtime (real detector adapter)
+#   torch             # required by ultralytics + run_uq
+#   torchmetrics      # required by run_uq
+#   deepluq           # WBF clustering + UQ metrics used by run_uq
+#   ur_rtde           # UR robot RTDE bindings (real RTDE adapter)
+# ---------------------------------------------------------------------------

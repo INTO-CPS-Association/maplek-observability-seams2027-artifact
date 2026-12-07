@@ -1,0 +1,4 @@
+in robot_mode: Str
+out observed_mode: Str
+
+observed_mode = robot_mode

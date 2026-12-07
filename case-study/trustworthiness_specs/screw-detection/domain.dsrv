@@ -1,0 +1,114 @@
+// The ScrewDetection domain model: the typed facts the requirements in
+// `case_study.dsrv` read, one Tick per journal tick. These are types only.
+// `mapping.dsrv` fills them in from the recorded journal; every comparison,
+// threshold and monitor finding is stated in `case_study.dsrv`. A fact is
+// None when no such occurrence is on the tick. Values are the generated
+// Knowledge types of `declarations.dsrv`; a Version is the exact Knowledge
+// version cited, and Versioned<T> pairs a typed value with its Version.
+use experimental::high_level_dsrv
+use declarations::*
+use rpio::journal::{ActivationId, Role, Version, Versioned}
+use rpio::maplek::observe::{Facts}
+use std::option::{Option}
+
+// What the loop publishes, by the topic it publishes on. An abort carries
+// the reason its message gives.
+type Event = Union<
+  AdaptationAborted: Struct<reason: Str>,
+  AnomalyDetected,
+  CycleCompleted,
+  DetectionCompleted,
+  ObservationRecorded,
+  PlanExecuted,
+  PlanGenerated,
+  PlanRejected,
+  PlanValidated,
+>
+
+// An entropy window: an average Write and the latest admitted
+// EntropyHistory Write, with each writer's sensing cycle and write position.
+// It pairs two stored values; it does not say which object computed the
+// average.
+type Window = Struct<history: EntropyHistory, average: RunningAvgEntropy,
+  history_cycle: Option<ActivationId>, average_cycle: Option<ActivationId>,
+  history_sequence: Int, average_sequence: Int>
+
+// The loop's adaptation state: the latest window, average, planning flag and
+// retry counter in the store, once all four exist.
+type LoopState = Struct<window: EntropyHistory, average: RunningAvgEntropy,
+  planning: InPlanning, replans: ReplanningCounter>
+
+// A candidate model plan, paired with the exact Knowledge version that carries it.
+type Plan = Versioned<CandidateModel>
+
+// A plan Legitimate accepted, with the validation result it cited.
+type Acceptance = Struct<plan: Plan, result: LegitResult>
+
+// A recorded observation: the captured frame and the external request that
+// started the capturing Monitor (None unless started from outside the loop).
+// Comparing the two is left to `case_study.dsrv`.
+type Capture = Struct<frame: FrameRef, request: Option<Trigger>>
+
+// A detection result, the frame it cites and the active model, plus whether
+// that frame is the exact tuple cited by the waking observation.
+type Detection = Struct<frame: FrameRef, result: Detections, active: ActiveModel,
+  matches_observation: Bool>
+
+// An admitted anomaly: the entropy window it cites and the retry counter at admission.
+type Anomaly = Struct<window: Window, counter: ReplanningCounter>
+
+// A generated candidate proposal: the candidate plan, the active model, the
+// current EntropyHistory version, and the adaptation episode it belongs to.
+type Proposal = Struct<plan: Plan, active: ActiveModel,
+  current_window: Version, episode: Option<ActivationId>>
+
+// What Legitimate decided on a candidate detector: accept, reject, or abort
+// because the retry budget is exhausted.
+type Decision = Union<Accept, Reject, BudgetAbort>
+
+// Legitimate's decision on a candidate detector (Accept, Reject or
+// BudgetAbort) together with what it was decided on. This is the
+// application's own validation verdict, not the monitor's finding:
+// - `decision`: Accept, Reject, or BudgetAbort;
+// - `plan`: the candidate plan Legitimate actually read, with its Knowledge version;
+// - `result`: Legitimate's test results (measured entropies, evidence count and flags);
+// - `counter`: the retry counter at that point;
+// - `proposed`: the candidate plan named in the `plan_generated` message that woke Legitimate;
+// - `current_window`: the version of EntropyHistory at the time;
+// - `episode`: the adaptation episode this validation belongs to.
+type Verdict = Struct<decision: Decision, plan: Plan, result: LegitResult,
+  counter: ReplanningCounter, proposed: Option<Plan>,
+  current_window: Version, episode: Option<ActivationId>>
+
+// A model deployment execution: the acceptance that woke Execute, the plan it
+// used, the command it issued paired with its Knowledge version, the active
+// model, and the loop state it left behind after reset.
+type Execution = Struct<accepted: Option<Acceptance>, used_plan: Plan,
+  command: Versioned<ActionCommand>, active: ActiveModel, reset: LoopState>
+
+// An adaptation abort: its reason string, the aborting MAPLE-K role, and the
+// retry counter cited at abort.
+type Abort = Struct<reason: Str, role: Role, counter: ReplanningCounter>
+
+// A completed sensing cycle's detection result. `cycle` is the sensing cycle,
+// `first` marks the first completion of the Analysis activation (de-duplicating
+// repeated publications), `result` is the detections value, `detection_sequence`
+// is its original write position, and `window` is the activation's paired window.
+type Sample = Struct<cycle: Option<ActivationId>, first: Bool, result: Detections,
+  detection_sequence: Int, window: Option<Window>>
+
+// One tick of the loop. `journal` holds the facts every MAPLE-K application
+// has (clock, observation status, protocol verdict, activation/causal links,
+// and causal sensing-cycle and adaptation-episode lineage); the rest are this
+// application's. `sequence` is the record's journal position, and `not_applied`
+// marks an Execute End that did not apply its plan. Raw occurrences remain
+// present on protocol or semantic mismatch.
+type Tick<D> = Struct<
+  journal: Facts<Knowledge, D>,
+  sequence: Option<Int>,
+  event: Option<Event>,
+  state: Option<LoopState>, window: Option<Window>,
+  capture: Option<Capture>, detection: Option<Detection>, anomaly: Option<Anomaly>,
+  proposal: Option<Proposal>, verdict: Option<Verdict>, execution: Option<Execution>,
+  abort: Option<Abort>, not_applied: Bool, sample: Option<Sample>
+>

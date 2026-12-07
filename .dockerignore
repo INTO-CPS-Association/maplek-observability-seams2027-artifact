@@ -1,0 +1,10 @@
+.git/
+runs/
+out/
+**/__pycache__/
+**/*.pyc
+**/.pytest_cache/
+framework/trustworthiness-checker/target/
+.DS_Store
+
+experiments/rq1/_scratch/

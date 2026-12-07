@@ -1,0 +1,46 @@
+// The AC-TS-5 (G1) presence gate over the shipped RPIO libraries: each
+// output is either retained state, which a tick without a record must leave
+// as it was, or what this tick observed.
+use experimental::high_level_dsrv
+
+mod rpio_knowledge
+use rpio_knowledge::{Knowledge, Message, Trigger, FrameRef, EntropyHistory}
+use rpio::maplek::{self, Cycle, Episode, CycleStep, EpisodeStep}
+use rpio::journal::knowledge::{Access}
+use rpio::journal::{Role, Version, Resolved, Record}
+use rpio::journal::timing
+use std::option::{self, Option}
+use std::time::{Instant, TimeInterval, ClockSample}
+
+newtype JournalTime = Unit
+
+def project_frame(k: Knowledge) -> Option<FrameRef> = match(k) { FrameRef(v) -> Some(v), _ -> None }
+def project_window(k: Knowledge) -> Option<EntropyHistory> = match(k) { EntropyHistory(v) -> Some(v), _ -> None }
+
+in observation: timing::Observation<Knowledge, Message, Trigger, JournalTime>
+aux loop = rpio::maplek::loop(observation)
+aux tick = rpio::journal::timing::tick(observation)
+aux frame = rpio::journal::knowledge::last_access::<Role::Analysis, Access::Read, project_frame>(observation)
+aux window = rpio::journal::knowledge::latest::<project_window>(observation)
+aux plan = rpio::journal::timing::activation_timing::<Role::Plan>(observation)
+
+// Retained state.
+out cycle: Cycle<JournalTime> = loop.cycle
+out episode: Episode<Knowledge, JournalTime> = loop.episode
+out run: Option<Str> = tick.run
+out previous_phase_time: Option<Instant<JournalTime>> = tick.previous_phase_time
+out analysis_frame: Option<Resolved<FrameRef>> = frame
+out window_ref: Option<Version> = rpio::journal::knowledge::version(window.latest)
+out plan_pending: Bool = plan.pending
+out records: Int = default(records[1], 0) + match(observation.record) { Some(_) -> 1, None -> 0 }
+
+// What this tick observed.
+out record: Option<Record<Knowledge, Message, Trigger>> = rpio::journal::timing::record_of(observation)
+out clock: Option<ClockSample<JournalTime>> = observation.clock
+out now: Option<Instant<JournalTime>> = rpio::journal::timing::now(observation)
+out cycle_step: CycleStep<JournalTime> = loop.cycle_step
+out episode_step: EpisodeStep<Knowledge, JournalTime> = loop.episode_step
+out plan_span: Option<TimeInterval<JournalTime>> = plan.span
+out plan_ended: Bool = plan.ended
+out role_span: Option<TimeInterval<JournalTime>> = loop.role_span
+out validation_span: Option<TimeInterval<JournalTime>> = loop.timing.validation

@@ -1,0 +1,17 @@
+{
+  sources: {
+    journal: {
+      kind: "rpio-observation-clock-file",
+      variable: "observation",
+      journal_clock: "fixture.journal",
+      files: ["tests/fixtures/journal/lab/handoff-terminals.jsonl"],
+      capture_checks: [
+        {
+          records: 8,
+          sha256: "8b5d47d00e5caf771fa076f18200e1362710fe8bd2160fe4806cc3dc329197c8",
+          journal_clock: "fixture.journal",
+        },
+      ],
+    },
+  },
+}

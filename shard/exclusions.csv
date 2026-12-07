@@ -1,0 +1,7 @@
+id,excluded,rationale
+EX-01,Observation and instrumentation correctness,Qualified separately before capture; a missing recorder sample is not evidence of an omitted service.
+EX-02,Trustworthiness-checker faults and checker-to-loop feedback,The checker is the artifact under evaluation and feeds nothing back.
+EX-03,Knowledge/communication platform availability or partition,Callbacks fail closed; an outage appears only as consequences on phase leaves.
+EX-04,"Future DTI concepts (fallback search strategies, health-indicator legitimacy)",These concepts are not implemented by this architecture.
+EX-05,"External request omission, malformed, late, overlapping or duplicate requests","Assumption boundary (BSV-01) or adversarial assumption violations, not MAPE-K faults."
+EX-06,MC-03 illumination excursion as a primary condition,Retained as the Layer-1 environment dimension of SC-07.

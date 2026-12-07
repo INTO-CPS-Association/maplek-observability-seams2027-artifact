@@ -1,0 +1,65 @@
+// Worked reuse example: post-deployment validation-to-runtime fidelity.
+//
+// Checks a property not present in `case_study.dsrv`: once Execute enacts an
+// acknowledged model swap authorised by Legitimate, fresh post-swap adaptive
+// detections from that model must not exceed the `candidate_avg_entropy`
+// Legitimate measured when accepting the plan by more than `max_drift`.
+//
+// Reuses the existing ScrewDetection observation contract (`schema`, `domain`,
+// and `mapping` via `dsrv.toml`) without duplicating any binding tables.
+use experimental::high_level_dsrv
+use schema::{JournalInput, JournalTime}
+use domain::{Tick}
+use mapping
+use std::option::*
+
+in journal_input: JournalInput
+aux tick: Tick<JournalTime> = mapping::tick(journal_input)
+
+// Maximum tolerated rise in live screw entropy above Legitimate's
+// accepted candidate_avg_entropy prediction.
+const max_drift: Float = 0.25
+
+type DeployedExpectation = Struct<model: Int, after: Int, expected: Float>
+
+// Extract a new expectation on an acknowledged Execute deployment
+// (`plan_executed`):
+// - `model`: the enacted model (`ActionCommand.effect_model_id`),
+// - `after`: the ActionCommand's exact Knowledge write sequence,
+// - `expected`: Legitimate's `candidate_avg_entropy`, resolved causally from
+//   the `plan_validated` event that woke Execute (`e.accepted`).
+aux new_deployment: Option<DeployedExpectation> = match(tick.execution) {
+  Some(e) if e.command.value.effect_acknowledged ->
+    match((e.command.value.effect_model_id, e.accepted)) {
+      (Some(model), Some(acc)) -> map(acc.result.candidate_avg_entropy, \expected -> {
+        model,
+        after: e.command.version.global_write_sequence,
+        expected,
+      }),
+      _ -> None,
+    },
+  _ -> None,
+}
+
+// Retain the latest acknowledged deployment expectation across ticks within a run.
+aux deployed: Option<DeployedExpectation> =
+  if tick.journal.new_run then None
+  else match(new_deployment) {
+    Some(d) -> Some(d),
+    None -> default(deployed[1], None),
+  }
+
+// True on the tick a validated, acknowledged deployment is latched.
+out deployment_recorded: Bool = is_some(new_deployment)
+
+// True when a fresh post-deployment adaptive detection from the deployed model
+// exceeds Legitimate's validated entropy prediction by more than `max_drift`.
+out prediction_drift: Bool = match((deployed, tick.sample)) {
+  (Some(d), Some(s)) ->
+    s.first
+    && s.result.adaptive_cycle
+    && s.detection_sequence > d.after
+    && s.result.model_id == d.model
+    && is_some_and(s.result.screw_entropy, \v -> v > d.expected + max_drift),
+  _ -> false,
+}

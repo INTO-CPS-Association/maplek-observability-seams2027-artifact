@@ -1,0 +1,3 @@
+in x: Int
+out z: Int
+z = x[1]

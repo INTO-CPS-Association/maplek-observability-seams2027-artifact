@@ -1,0 +1,9 @@
+in x: Int
+in y: Int
+in z: Int
+in c: Bool
+out w: Int
+out v: Int
+
+w = x + y
+v = z + w

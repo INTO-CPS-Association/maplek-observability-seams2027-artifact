@@ -1,0 +1,36 @@
+use experimental::{modules, functions, generics, local_streams, tagged_unions, pattern_matching, newtypes}
+
+mod rpio_knowledge
+use rpio_knowledge
+
+use rpio::journal::{Role, Record}
+use rpio::journal::timing
+use std::option::{self, Option}
+
+newtype JournalTime = Unit
+
+in observation: timing::Observation<rpio_knowledge::Knowledge, rpio_knowledge::Message, rpio_knowledge::Trigger, JournalTime>
+aux record: Option<Record<rpio_knowledge::Knowledge, rpio_knowledge::Message, rpio_knowledge::Trigger>> = rpio::journal::timing::record_of(observation)
+aux selected: Option<timing::Transfer> = match(record) {
+  Some(Phase({ activation, step: Event({ topic: "plan_generated", sequence_no, .. }), .. })) ->
+    Some({ predecessor: activation, successor: Role::Legitimate, wake: { activation: rpio::journal::identity(activation), sequence_no } }),
+  _ -> None,
+}
+aux withdrawn: Option<timing::TransferWithdrawal> = match(record) {
+  // The second Plan callback, which started at position 5.
+  Some(Phase({ activation: a @ { start_seq: 5, .. }, step: End(_), .. })) -> Some({
+    transfer: {
+      predecessor: a,
+      successor: Role::Legitimate,
+      wake: { activation: rpio::journal::identity(a), sequence_no: 1 },
+    },
+    reason: "planning superseded",
+  }),
+  _ -> None,
+}
+aux handoff = rpio::journal::timing::handoff(observation, selected, withdrawn)
+
+out pending: Bool = handoff.pending
+out overlap: Bool = match(handoff.terminal) { Some(Overlap) -> true, _ -> false }
+out withdrawn_terminal: Bool = match(handoff.terminal) { Some(Withdrawn(_)) -> true, _ -> false }
+out has_span: Bool = std::option::is_some(handoff.span)

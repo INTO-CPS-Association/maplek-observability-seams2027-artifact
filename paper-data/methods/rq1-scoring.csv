@@ -1,0 +1,10 @@
+id,rule
+R01,"Integrity outputs (journal_invalid, journal_incomplete, startup_incomplete) and informational outputs (callback_ended, pending_*, active_activations, recovery_pending) are never expected or credited. If a root's journal_invalid is true at or before the credited row and not at the aligned baseline/control row, the case is still credited but flagged integrity_also_raised."
+R02,"responsibility_late is credited only to MF-03-NN and only with the attribution root's matching per-budget output at the credited row (MF-03-02: mf02_late; co-firing mf03_late allowed, not sufficient)."
+R03,"Scenario credit uses this plan's expected lists, never an oracle's own list."
+R04,"Scenario control windows: [control_anchor, control_anchor + duration of the fault window] in the control's own journal time; must be fully covered (else inconclusive control-horizon); never the fault capture's row indices."
+R05,A control (or baseline) whose own predicate is not established makes every dependent fault case inconclusive (control-invalid).
+R06,"inconclusive_if_baseline_raises is windowed: a baseline/control finding of a listed output within the aligned judgement window (journal edit: baseline rows aligned to [effect, effect + 120 s]; scenario: the control window) makes the case inconclusive (baseline-raises)."
+R07,"An empty expected list for a root means not-applicable-root (reported separately); every such list carries a source-derived not_expressible_reason, never a predicted outcome."
+R08,"Hidden-action classes (MF-04-C, MF-11-C) are established only from call logs; journal duplicates are secondary (predicate_established false)."
+R09,"Duplicated consumed publications (MF-01-C, MF-06-C, MF-07-C, MF-10-C, MF-09-U duplicate variant) leave an unconsumed publication whose open deadlines may later raise response_late/responsibility_late and PV pending counts: edit artefacts, never expected for those classes."

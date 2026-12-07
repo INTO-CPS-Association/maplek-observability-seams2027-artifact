@@ -1,0 +1,22 @@
+// Default local Zed settings template.
+{
+    "lsp": {
+        "rust-analyzer": {
+            "initialization_options": {
+                "cargo": {
+                    "allTargets": true,
+                    "features": [
+                        "testcontainers"
+                    ]
+                },
+                "check": {
+                    "allTargets": true,
+                    "features": [
+                        "testcontainers"
+                    ],
+                    "workspace": false
+                }
+            }
+        }
+    }
+}

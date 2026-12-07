@@ -1,0 +1,19 @@
+{
+  "sources": {
+    "journal": {
+      "kind": "rpio-observation-clock-file",
+      "variable": "observation",
+      "journal_clock": "turtlebot.journal",
+      "files": [
+        "examples/turtlebot-maplek/external-plan.jsonl"
+      ],
+      "capture_checks": [
+        {
+          "records": 27,
+          "sha256": "2424760248ef08f40d399521b6082e0bbaf8795bbea3a53ff92c7b1f41abc6f4",
+          "journal_clock": "turtlebot.journal"
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,120 @@
+use std::collections::BTreeMap;
+
+use crate::core::LocalStream;
+use crate::core::{RuntimeFunction, Value};
+use crate::lang::dsrv::ast::{CheckedExpr, ExprRef, ExprView};
+use crate::semantics::distributed::combinators as dist_mc;
+use crate::semantics::untimed_dsrv::{combinators as mc, core_evaluation};
+use crate::semantics::{AsyncConfig, MonitoringSemantics};
+
+use super::contexts::DistributedContext;
+
+#[derive(Clone)]
+pub struct DistributedSemantics;
+
+impl<AC> MonitoringSemantics<AC> for DistributedSemantics
+where
+    AC: AsyncConfig<Val = Value, Expr = CheckedExpr, Ctx = DistributedContext<AC>>,
+{
+    // The only semantics that evaluates the distribution primitives. It
+    // builds union values through the shared untimed evaluation.
+    const RUNTIME_CAPABILITIES: crate::core::RuntimeCapabilities =
+        crate::core::RuntimeCapabilities::NONE
+            .with(crate::core::RuntimeCapability::Distribution)
+            .with(crate::core::RuntimeCapability::TaggedUnions);
+
+    fn to_async_stream(expr: &AC::Expr, ctx: &AC::Ctx) -> LocalStream<AC::Val> {
+        <DistributedExprSemantics as MonitoringSemantics<AC>>::to_async_stream(expr, ctx)
+    }
+}
+
+#[derive(Clone)]
+struct DistributedExprSemantics;
+
+impl<AC> MonitoringSemantics<AC> for DistributedExprSemantics
+where
+    AC: AsyncConfig<Val = Value, Expr = CheckedExpr, Ctx = DistributedContext<AC>>,
+{
+    // The only semantics that evaluates the distribution primitives. It
+    // builds union values through the shared untimed evaluation.
+    const RUNTIME_CAPABILITIES: crate::core::RuntimeCapabilities =
+        crate::core::RuntimeCapabilities::NONE
+            .with(crate::core::RuntimeCapability::Distribution)
+            .with(crate::core::RuntimeCapability::TaggedUnions);
+
+    fn to_async_stream(expr: &AC::Expr, ctx: &AC::Ctx) -> LocalStream<AC::Val> {
+        evaluate_expr::<AC>(expr.expr().as_ref(), expr, ctx)
+    }
+}
+
+fn evaluate_expr<'a, AC>(
+    expr: ExprRef<'a>,
+    // The prepared expression this node belongs to: a runtime expression is
+    // accepted at the site prepared for its occurrence, and checked against
+    // the type and environment elaboration gave it, as in every other
+    // runtime, although evaluation here does not consult those types.
+    checked: &CheckedExpr,
+    ctx: &AC::Ctx,
+) -> LocalStream<AC::Val>
+where
+    AC: AsyncConfig<Val = Value, Expr = CheckedExpr, Ctx = DistributedContext<AC>>,
+{
+    use ExprView::*;
+
+    let evaluate = |child| evaluate_expr::<AC>(child, checked, ctx);
+    if let Some(stream) = core_evaluation::evaluate(expr, &evaluate) {
+        return stream;
+    }
+
+    match expr.view() {
+        Lambda(params, body) => {
+            let params = params
+                .iter()
+                .map(|(name, ascription)| ascription.parameter_display(name))
+                .collect::<Vec<_>>()
+                .join(", ");
+            mc::val(Value::Function(RuntimeFunction::opaque(format!(
+                "\\{} -> {}",
+                params, body
+            ))))
+        }
+        Fix(func) => mc::val(Value::Function(RuntimeFunction::opaque(format!(
+            "fix({})",
+            func
+        )))),
+        Apply(_, _) | Partial(_, _) => {
+            panic!("function application requires typed DSRV semantics")
+        }
+        Var(v) => mc::var::<AC>(ctx, v.clone()),
+        SIndex(v, index) => mc::sindex(mc::var::<AC>(ctx, v.clone()), index),
+        Dynamic(source, _, scope) => {
+            let site = checked.cursor(expr).runtime_expression().clone();
+            let e = evaluate(source);
+            mc::dynamic::<AC>(ctx, e, scope.clone(), 10, site)
+        }
+        Defer(source, _, scope) => {
+            let site = checked.cursor(expr).runtime_expression().clone();
+            let e = evaluate(source);
+            mc::defer::<AC>(ctx, e, scope.clone(), 10, site)
+        }
+        LMap(_, _) | LFilter(_, _) | LFold(_, _, _) => {
+            panic!("higher-order list operations require typed DSRV semantics")
+        }
+        Map(map) | Struct(map) | ObjectLiteral(map) => {
+            let map: BTreeMap<_, _> = map.iter().map(|(k, v)| (k.clone(), evaluate(v))).collect();
+            mc::map(map)
+        }
+        SGet(struct_expr, key) => {
+            let value = evaluate(struct_expr);
+            match key.parse::<usize>() {
+                Ok(index) => mc::tget(value, index),
+                Err(_) => mc::mget(value, key.clone()),
+            }
+        }
+        MonitoredAt(var_name, label) => {
+            dist_mc::monitored_at::<AC>(var_name.clone(), label.clone(), ctx)
+        }
+        Dist(u, v) => dist_mc::dist::<AC>(u.clone(), v.clone(), ctx),
+        _ => unreachable!("shared DSRV expression was not dispatched"),
+    }
+}

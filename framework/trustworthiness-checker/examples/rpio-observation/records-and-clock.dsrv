@@ -1,0 +1,8 @@
+use experimental::{modules, generics, tagged_unions, functions, pattern_matching, newtypes}
+use rpio::journal::timing::{Observation}
+use std::option
+newtype JournalTime = Unit
+// The capture names no Knowledge and carries no message fields.
+in observation: Observation<Int, Struct<...>, Struct<...>, JournalTime>
+out recorded: Bool = std::option::is_some(observation.record)
+out clocked: Bool = std::option::is_some(observation.clock)

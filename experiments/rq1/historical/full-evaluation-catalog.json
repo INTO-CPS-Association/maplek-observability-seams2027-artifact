@@ -1,0 +1,1782 @@
+{
+  "schema_version": "fault-catalog/2",
+  "catalog_id": "maplek-screw-detection",
+  "provenance": {
+    "method": "SHARD service-deviation analysis with managed-condition and closed-loop outcome analysis",
+    "worksheet": "evaluation/experiments/shard-maplek-elicitation-draft.md",
+    "architecture_revision": "f4ff001 (observation instrumentation)",
+    "retry_contract": "RoboSAPIENS D5.1 section 7.1.3.6",
+    "anti_circularity": "Derived from architecture and requirements, not from DSRV findings; independence of the specifications is the authors' responsibility."
+  },
+  "strata": [
+    {
+      "id": "managed-condition",
+      "title": "ManagedCondition",
+      "failure_labels": false,
+      "description": "A challenge presented to the managed system; closure is a genuine eventually and never a failure. Failure labels are fault/failure attributions: a managed condition carries none, but may still be an expected trustworthiness violation."
+    },
+    {
+      "id": "managing-loop-fault",
+      "title": "ManagingLoopFault",
+      "failure_labels": true,
+      "description": "An observable deviation from a managing responsibility; bounded obligations only."
+    },
+    {
+      "id": "closed-loop-failure",
+      "title": "ClosedLoopFailure",
+      "failure_labels": true,
+      "description": "An adequately observed episode fails its adaptation objective; recorded alongside any originating fault in its own stratum."
+    }
+  ],
+  "families": [
+    {
+      "id": "MC-01",
+      "stratum": "managed-condition",
+      "title": "Evidence starvation"
+    },
+    {
+      "id": "MC-02",
+      "stratum": "managed-condition",
+      "title": "Finite out-of-domain uncertainty"
+    },
+    {
+      "id": "MC-04",
+      "stratum": "managed-condition",
+      "title": "Uncertainty degradation"
+    },
+    {
+      "id": "MF-01",
+      "stratum": "managing-loop-fault",
+      "title": "Observation transfer",
+      "notes": [
+        "U: evidence-gap (I1); C/V: evidence-contaminated (I1)"
+      ]
+    },
+    {
+      "id": "MF-02",
+      "stratum": "managing-loop-fault",
+      "title": "Causal handoff association",
+      "notes": [
+        "OBS/INF: evidence-contaminated (I1); PROP: adaptation-blocked (I2)"
+      ]
+    },
+    {
+      "id": "MF-03",
+      "stratum": "managing-loop-fault",
+      "title": "Engineering service budgets",
+      "notes": [
+        "01/02/06: evidence-gap (I1); 03: application-blocked (I3); 04/05/07/08/10: adaptation-blocked (I2); 09: adaptation-blocked (I3). Provisional simulation budgets on responsibility-transfer contracts (Q4)"
+      ]
+    },
+    {
+      "id": "MF-04",
+      "stratum": "managing-loop-fault",
+      "title": "Detection and routing",
+      "notes": [
+        "U: evidence-gap (I1/I3); C: evidence-contaminated (I1); V: misrouted/evidence-contaminated (I1/I3)"
+      ]
+    },
+    {
+      "id": "MF-05",
+      "stratum": "managing-loop-fault",
+      "title": "Application completion",
+      "notes": [
+        "U: application-blocked (I3); C/T: evidence-contaminated (I3). Wrong request is association, not a redundant V leaf"
+      ]
+    },
+    {
+      "id": "MF-06",
+      "stratum": "managing-loop-fault",
+      "title": "Episode admission",
+      "notes": [
+        "U: adaptation-blocked; C: unnecessary-adaptation; T/V: either, according to trace (all I2)"
+      ]
+    },
+    {
+      "id": "MF-07",
+      "stratum": "managing-loop-fault",
+      "title": "Candidate selection and transfer",
+      "notes": [
+        "U/S/V: adaptation-blocked; C: unnecessary-adaptation (all I2); wrong-deployment is downstream, not another primary leaf"
+      ]
+    },
+    {
+      "id": "MF-08",
+      "stratum": "managing-loop-fault",
+      "title": "Candidate evidence",
+      "notes": [
+        "U: evidence-gap (I1/I2); C/T/V: evidence-contaminated/authorization-unsound (I1/I2)"
+      ]
+    },
+    {
+      "id": "MF-09",
+      "stratum": "managing-loop-fault",
+      "title": "Authorization",
+      "notes": [
+        "W: adaptation-blocked (I2); U: authorization-unsound (I3). No duplicate direction-specific authorization leaves"
+      ]
+    },
+    {
+      "id": "MF-10",
+      "stratum": "managing-loop-fault",
+      "title": "Rejection/retry",
+      "notes": [
+        "U: adaptation-blocked; C: unnecessary-adaptation; T/V: either (all I2)"
+      ]
+    },
+    {
+      "id": "MF-11",
+      "stratum": "managing-loop-fault",
+      "title": "Deployment effect",
+      "notes": [
+        "U: adaptation-blocked; C: duplicate-effect/wrong-deployment; T/V: wrong-deployment/state-divergence (all I3). A missing or false retained acknowledgement is MF-15 (Q1)"
+      ]
+    },
+    {
+      "id": "MF-12",
+      "stratum": "managing-loop-fault",
+      "title": "Terminal outcome",
+      "notes": [
+        "U: adaptation-blocked (I2); C/T/V: state-divergence (I2/I3). Success/abort and terminal provider remain explicit variants"
+      ]
+    },
+    {
+      "id": "MF-13",
+      "stratum": "managing-loop-fault",
+      "title": "Cycle evidence",
+      "notes": [
+        "U: evidence-gap; C/T/V: evidence-contaminated (all I1/I2); invalid-input propagation alone excluded"
+      ]
+    },
+    {
+      "id": "MF-14",
+      "stratum": "managing-loop-fault",
+      "title": "Episode state",
+      "notes": [
+        "U: adaptation-blocked; C: unnecessary-adaptation; T/V: either (all I2); stage-caused nontermination is a consequence"
+      ]
+    },
+    {
+      "id": "MF-15",
+      "stratum": "managing-loop-fault",
+      "title": "Deployed action state",
+      "notes": [
+        "U: state-divergence (I2/I3); C/T/V: state-divergence/duplicate-effect (I2/I3)"
+      ]
+    },
+    {
+      "id": "CF-01",
+      "stratum": "closed-loop-failure",
+      "title": "Recovery"
+    },
+    {
+      "id": "CF-02",
+      "stratum": "closed-loop-failure",
+      "title": "Instability"
+    }
+  ],
+  "responsibilities": [
+    {
+      "id": "SV-01",
+      "title": "Monitor/CORE \u2192 Analysis",
+      "contract": "Capture and deliver the requested cycle's frame reference, task and measured metadata."
+    },
+    {
+      "id": "SV-02",
+      "title": "Analysis/CORE \u2192 evidence consumers",
+      "contract": "Route the task to the proper model and provide detection/uncertainty with honest absence semantics."
+    },
+    {
+      "id": "SV-03",
+      "title": "Analysis \u2192 application",
+      "contract": "Deliver completed detection access for that request independently of adaptation termination."
+    },
+    {
+      "id": "SV-04",
+      "title": "Analysis \u2192 Plan",
+      "contract": "Admit an eligible adaptation episode, once, with its triggering evidence."
+    },
+    {
+      "id": "SV-05",
+      "title": "Plan \u2192 Legitimate",
+      "contract": "Supply an approved candidate distinct from the deployed model, with attempt identity. After a rejection, supply a plan that differs from the rejected one in candidate or justifying evidence, or cancel (retry contract)."
+    },
+    {
+      "id": "SV-06",
+      "title": "CORE/Legitimate \u2192 authorization decision",
+      "contract": "Re-evaluate candidate over the intended evidence window with provenance and completeness."
+    },
+    {
+      "id": "SV-07",
+      "title": "Legitimate \u2192 Execute",
+      "contract": "Authorize the candidate justified by this attempt's evidence."
+    },
+    {
+      "id": "SV-08",
+      "title": "Legitimate \u2192 Plan",
+      "contract": "Justified rejection requests replanning within budget; Plan then owes a different plan or cancellation."
+    },
+    {
+      "id": "SV-09",
+      "title": "Execute/CORE \u2192 managing loop",
+      "contract": "Apply the authorized model and observe its local effect. Retaining the acknowledgement is KSV-03, not a separate SV-09 report obligation (Q1)."
+    },
+    {
+      "id": "SV-10",
+      "title": "Plan/Legitimate/Execute \u2192 episode consumers",
+      "contract": "Truthful terminal outcome: executed or bounded abort, not interchangeable success signals."
+    },
+    {
+      "id": "KSV-01",
+      "title": "Monitor/Analysis/Execute \u2192 Analysis/Legitimate",
+      "contract": "Cycle evidence: frame, detection, bounded aligned history, average, rolling frames; retain usable association and reset on deployment."
+    },
+    {
+      "id": "KSV-02",
+      "title": "Analysis/Plan/Legitimate/Execute \u2192 episode participants",
+      "contract": "Adaptation episode state: planning, candidate, attempt, validation and retry count; start, retry, terminate and next-episode reset."
+    },
+    {
+      "id": "KSV-03",
+      "title": "Execute \u2192 subsequent Analysis/Execute",
+      "contract": "Deployed action state: active model, command, observed effect and its local acknowledgement, and acknowledged attempt; support model selection and duplicate-effect suppression."
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "SC-01",
+      "role": "CleanBaseline",
+      "provenance": "environment-controlled",
+      "status": "CapturableNow",
+      "outcome": "W healthy adaptive cycles; deliver detections, maintain evidence, no unnecessary episode."
+    },
+    {
+      "id": "SC-02",
+      "role": "CleanBaseline",
+      "provenance": "deterministic-refined",
+      "status": "CapturableNow",
+      "outcome": "One non-adaptive task cycle with a task-aware adapter; fixed task model, detection delivery, no adaptive history or swap."
+    },
+    {
+      "id": "SC-03",
+      "role": "CleanBaseline",
+      "provenance": "response-controlled",
+      "status": "RequiresControlledFixture",
+      "outcome": "Full degraded window; first candidate accepted; acknowledged deployment, clean evidence restart and subsequent healthy window."
+    },
+    {
+      "id": "SC-04",
+      "role": "CleanBaseline",
+      "provenance": "response-controlled",
+      "status": "RequiresControlledFixture",
+      "outcome": "One legitimate rejection; the same candidate re-proposed on a changed evidence window (a different plan under the retry contract), accepted, then successful adaptation and healthy follow-up."
+    },
+    {
+      "id": "SC-05",
+      "role": "ManagedCondition",
+      "provenance": "response-controlled",
+      "status": "RequiresControlledFixture",
+      "outcome": "Evidence starvation for W requests, then W valid observations; detection delivery continues, no fabricated entropy; resume evidence accumulation."
+    },
+    {
+      "id": "SC-06",
+      "role": "ManagedCondition",
+      "provenance": "response-controlled",
+      "status": "RequiresControlledFixture",
+      "outcome": "One finite normalized uncertainty sample outside [0,1] among otherwise valid cycles; label producer invalidity and retained propagation as one managed-system failure. No separate containment obligation assumed."
+    },
+    {
+      "id": "SC-07",
+      "role": "Layer1Environment",
+      "provenance": "environment-controlled",
+      "status": "CapturableNow",
+      "outcome": "Independent illumination excursion followed by restoration; scenario/environment dimension only, not a primary managed-condition class. Brightness diagnostics do not justify primary coverage."
+    },
+    {
+      "id": "SC-08",
+      "role": "ManagedCondition",
+      "provenance": "response-controlled",
+      "status": "RequiresControlledFixture",
+      "outcome": "Valid-domain uncertainty degradation at fixed illumination; SC-08a/b up to two separately classified episodes, including accepted improvement that may remain degraded; SC-08c an oscillating condition with three episodes within 6W cycles, for the stability budget."
+    },
+    {
+      "id": "SC-09",
+      "role": "ClosedLoopFailure",
+      "provenance": "response-controlled",
+      "status": "RequiresControlledFixture",
+      "outcome": "Two branches: SC-09a R+1 justified rejections, each retry on a changed evidence window, then cancel; SC-09b no distinct candidate. Bounded abort releases planning but does not achieve adaptation. A capture of the current planner's immediate identical retries contains latent MF-07-S."
+    },
+    {
+      "id": "SC-10",
+      "role": "PropertyConformance",
+      "provenance": "deterministic-refined",
+      "status": "RequiresControlledFixture",
+      "outcome": "Isolated causal replay/duplicate at a declared handoff; establish expected architecture handling for later conformance work, without consulting properties. Not a primary derivation source."
+    }
+  ],
+  "definitions": {
+    "budget-01": {
+      "value": {
+        "seconds": 0.5,
+        "start": "Monitor `Start` (the request's publication is not journaled)",
+        "end": "`observation_recorded` event",
+        "clock": "journal_time (redis.server.time)"
+      },
+      "status": "provisional (partner validation pending)",
+      "meaning": "Responsibility-transfer budget for SV-01 observation (MF-03-01)."
+    },
+    "budget-02": {
+      "value": {
+        "seconds": 0.5,
+        "start": "`observation_recorded` event",
+        "end": "`Detections` write",
+        "clock": "journal_time (redis.server.time)"
+      },
+      "status": "provisional (partner validation pending)",
+      "meaning": "Responsibility-transfer budget for SV-02 inference (MF-03-02)."
+    },
+    "budget-03": {
+      "value": {
+        "seconds": 0.1,
+        "start": "`observation_recorded` event",
+        "end": "`detection_completed` event",
+        "clock": "journal_time (redis.server.time)"
+      },
+      "status": "provisional (partner validation pending)",
+      "meaning": "Responsibility-transfer budget for SV-03 application completion (MF-03-03)."
+    },
+    "budget-04": {
+      "value": {
+        "seconds": 0.2,
+        "start": "`EntropyHistory` write that completes an eligible degraded window",
+        "end": "`anomaly_detected` event",
+        "clock": "journal_time (redis.server.time)"
+      },
+      "status": "provisional (partner validation pending)",
+      "meaning": "Responsibility-transfer budget for SV-04 adaptation admission (MF-03-04)."
+    },
+    "budget-05": {
+      "value": {
+        "seconds": 0.2,
+        "start": "`anomaly_detected` or `plan_rejected` event",
+        "end": "`plan_generated` event, or SV-05 `ServiceCompleted` NotDelivered (NoPlan), of the Plan the start woke",
+        "clock": "journal_time (redis.server.time)"
+      },
+      "status": "provisional (partner validation pending)",
+      "meaning": "Responsibility-transfer budget for SV-05 proposal (MF-03-05)."
+    },
+    "budget-06": {
+      "value": {
+        "seconds": 5.0,
+        "start": "`plan_generated` event",
+        "end": "SV-06 `ServiceCompleted`",
+        "clock": "journal_time (redis.server.time)"
+      },
+      "status": "provisional (partner validation pending)",
+      "meaning": "Responsibility-transfer budget for SV-06 candidate reassessment (MF-03-06)."
+    },
+    "budget-07": {
+      "value": {
+        "seconds": 0.1,
+        "start": "SV-06 `ServiceCompleted` of an accepted attempt",
+        "end": "`plan_validated` event",
+        "clock": "journal_time (redis.server.time)"
+      },
+      "status": "provisional (partner validation pending)",
+      "meaning": "Responsibility-transfer budget for SV-07 authorization (MF-03-07)."
+    },
+    "budget-08": {
+      "value": {
+        "seconds": 0.2,
+        "start": "SV-06 `ServiceCompleted` of a rejected attempt within budget",
+        "end": "`plan_rejected` event",
+        "clock": "journal_time (redis.server.time)"
+      },
+      "status": "provisional (partner validation pending)",
+      "meaning": "Responsibility-transfer budget for SV-08 retry transfer (MF-03-08)."
+    },
+    "budget-09": {
+      "value": {
+        "seconds": 0.2,
+        "start": "`plan_validated` event",
+        "end": "`ActionCommand` write (observed effect retained)",
+        "clock": "journal_time (redis.server.time)"
+      },
+      "status": "provisional (partner validation pending)",
+      "meaning": "Responsibility-transfer budget for SV-09 deployment and effect (MF-03-09)."
+    },
+    "budget-10": {
+      "value": {
+        "seconds": 0.2,
+        "start": "success: `ActionCommand` write; abort: the failure decision (SV-05 `ServiceCompleted` NotDelivered, or the Legitimate `ReplanningCounter` write of the rejection that exhausts the replan budget)",
+        "end": "`plan_executed` or `adaptation_aborted` event",
+        "clock": "journal_time (redis.server.time)"
+      },
+      "status": "provisional (partner validation pending)",
+      "meaning": "Responsibility-transfer budget for SV-10 terminal announcement (MF-03-10)."
+    },
+    "response-horizon": {
+      "value": {
+        "formula": "b04 + R*(b05 + b06 + b08) + b05 + b06 + max(b07 + b09 + b10, b10)",
+        "R": "effective max_replans of the run",
+        "example_seconds_R3": 22.1,
+        "start": "EntropyHistory write that completes an eligible degraded window",
+        "terminal": [
+          "plan_executed",
+          "adaptation_aborted"
+        ]
+      },
+      "status": "provisional (derived from the budgets)",
+      "meaning": "Bounded response horizon H for CF-01-UNFINISHED; final at start + H when a later journal entry exists, otherwise assessment-incomplete."
+    },
+    "outcome-rule": {
+      "value": {
+        "window": "next W adaptive cycles after plan_executed",
+        "epsilon": 0.05,
+        "W": "effective entropy_window_size",
+        "theta": "effective entropy_threshold",
+        "recovered": "a_post <= theta",
+        "partial": "a_post > theta and a_post <= a_pre - epsilon",
+        "ineffective": "a_post > theta and |a_post - a_pre| < epsilon",
+        "regress": "a_post >= a_pre + epsilon",
+        "incomplete": "fewer than W valid samples in the window, or the trace ends first"
+      },
+      "status": "pilot (partner validation pending)",
+      "meaning": "Post-action effect classification; a_pre is the admitting running average."
+    },
+    "stability-budget": {
+      "value": {
+        "counted_event": "plan_executed",
+        "max_events": 2,
+        "window": "3W adaptive cycles (sliding)"
+      },
+      "status": "pilot (partner validation pending)",
+      "meaning": "A third deployment within the window violates CF-02-STABILITY; model reversal is a descriptive variant."
+    },
+    "closure-mc-01-starve": {
+      "value": {
+        "closed_when": "W consecutive adaptive cycles with valid qualifying uncertainty."
+      },
+      "status": "pilot (descriptive; partner validation pending)",
+      "meaning": "Genuine eventually: reported as closed or open, never a failure label."
+    },
+    "closure-mc-02-domain": {
+      "value": {
+        "closed_when": "No out-of-domain sample remains in the retained window: W consecutive in-domain samples after the last invalid one, or an evidence reset on deployment."
+      },
+      "status": "pilot (descriptive; partner validation pending)",
+      "meaning": "Genuine eventually: reported as closed or open, never a failure label."
+    },
+    "closure-mc-04-degrade": {
+      "value": {
+        "closed_when": "A full window of W valid samples whose average is at most theta."
+      },
+      "status": "pilot (descriptive; partner validation pending)",
+      "meaning": "Genuine eventually: reported as closed or open, never a failure label."
+    }
+  },
+  "fault_classes": [
+    {
+      "id": "MC-01-STARVE",
+      "family": "MC-01",
+      "title": "Evidence starvation",
+      "meaning": "Opens on absent qualifying uncertainty on an admitted adaptive cycle; SC-05 sustains W requests. Closes after W consecutive adaptive cycles with valid qualifying uncertainty, not merely episode termination. Full-window readiness is separately recorded.",
+      "applicability": [
+        "SC-05",
+        "SV-02",
+        "KSV-01"
+      ],
+      "evidence": [
+        "worksheet: MC-01-STARVE",
+        "variants: no qualifying detection, ambiguous detection; `evidence-gap`; never impute zero",
+        "impact and derivation: I1/I2; M + SC-05.T03\u2013T05 + SV-02/KSV-01 + Analysis missing branch"
+      ],
+      "definitions": [
+        "closure-mc-01-starve"
+      ]
+    },
+    {
+      "id": "MC-02-DOMAIN",
+      "family": "MC-02",
+      "title": "Finite out-of-domain uncertainty",
+      "meaning": "Opens on finite normalized uncertainty outside [0,1]. Closes when no out-of-domain sample remains in the retained window: W consecutive in-domain samples after the last invalid one, or an evidence reset on deployment. The next valid sample alone does not close it.",
+      "applicability": [
+        "SC-06",
+        "SV-02",
+        "KSV-01"
+      ],
+      "evidence": [
+        "worksheet: MC-02-DOMAIN",
+        "variants: below 0 / above 1; history, average and anomaly propagation; `evidence-contaminated`, `unnecessary-adaptation`; NaN/infinity excluded",
+        "impact and derivation: I1/I2; M + SC-06.T03\u2013T05 + SV-02/KSV-01 + metric interface"
+      ],
+      "definitions": [
+        "closure-mc-02-domain"
+      ],
+      "operator_ids": [
+        "set-knowledge-f64"
+      ]
+    },
+    {
+      "id": "MC-04-DEGRADE",
+      "family": "MC-04",
+      "title": "Uncertainty degradation",
+      "meaning": "Opens on a full valid-domain degraded window. Closes on a full window of W valid samples whose average is at most \u03b8 (the same test as `recovered`), not on a swap or improvement alone.",
+      "applicability": [
+        "SC-08",
+        "SV-04",
+        "KSV-01"
+      ],
+      "evidence": [
+        "worksheet: MC-04-DEGRADE",
+        "variants: step/ramp/persistent; recurrence opens a new condition; `unrecovered` after adequate observation",
+        "impact and derivation: I1/I2/I3; M + SC-08.T05/T12 + SV-04/KSV-01 + relaxed gate"
+      ],
+      "definitions": [
+        "closure-mc-04-degrade"
+      ]
+    },
+    {
+      "id": "MF-01-U",
+      "family": "MF-01",
+      "title": "required observation unavailable/partial",
+      "meaning": "required observation unavailable/partial",
+      "applicability": [
+        "SV-01"
+      ],
+      "evidence": [
+        "W-SV-01-O"
+      ],
+      "definitions": [],
+      "operator_ids": [
+        "omit-record",
+        "suppress-publication"
+      ]
+    },
+    {
+      "id": "MF-01-C",
+      "family": "MF-01",
+      "title": "spurious/repeated observation",
+      "meaning": "spurious/repeated observation",
+      "applicability": [
+        "SV-01"
+      ],
+      "evidence": [
+        "W-SV-01-C"
+      ],
+      "definitions": [],
+      "operator_ids": [
+        "duplicate-record"
+      ]
+    },
+    {
+      "id": "MF-01-V",
+      "family": "MF-01",
+      "title": "wrong frame content/task/metadata, association otherwise correct",
+      "meaning": "wrong frame content/task/metadata, association otherwise correct",
+      "applicability": [
+        "SV-01"
+      ],
+      "evidence": [
+        "W-SV-01-V"
+      ],
+      "definitions": [],
+      "operator_ids": [
+        "set-knowledge-f64"
+      ]
+    },
+    {
+      "id": "MF-02-OBS",
+      "family": "MF-02",
+      "title": "SV-01 observation availability/cycle",
+      "meaning": "SV-01 observation availability/cycle",
+      "applicability": [
+        "SV-01"
+      ],
+      "evidence": [
+        "W-SV-01-E",
+        "W-SV-01-L",
+        "W-SV-01-V"
+      ],
+      "definitions": [],
+      "operator_ids": [
+        "set-phase-knowledge-reference"
+      ]
+    },
+    {
+      "id": "MF-02-INF",
+      "family": "MF-02",
+      "title": "SV-02 inference frame/model readiness/result cycle",
+      "meaning": "SV-02 inference frame/model readiness/result cycle",
+      "applicability": [
+        "SV-02"
+      ],
+      "evidence": [
+        "W-SV-02-E",
+        "W-SV-02-L",
+        "W-SV-02-V"
+      ],
+      "definitions": [],
+      "operator_ids": [
+        "set-knowledge-string"
+      ]
+    },
+    {
+      "id": "MF-02-PROP",
+      "family": "MF-02",
+      "title": "SV-05 live episode/attempt proposal. Each retains premature/stale/foreign-identity variants",
+      "meaning": "SV-05 live episode/attempt proposal. Each retains premature/stale/foreign-identity variants",
+      "applicability": [
+        "SV-05"
+      ],
+      "evidence": [
+        "W-SV-05-E",
+        "W-SV-05-L",
+        "W-SV-05-V"
+      ],
+      "definitions": [],
+      "operator_ids": [
+        "rebind-activation-cause"
+      ]
+    },
+    {
+      "id": "MF-03-01",
+      "family": "MF-03",
+      "title": "Monitor observation",
+      "meaning": "Monitor observation",
+      "applicability": [
+        "SV-01"
+      ],
+      "evidence": [
+        "W-SV-01-L"
+      ],
+      "definitions": [
+        "budget-01"
+      ],
+      "operator_ids": [
+        "delay-journal-suffix"
+      ]
+    },
+    {
+      "id": "MF-03-02",
+      "family": "MF-03",
+      "title": "Analysis/CORE inference",
+      "meaning": "Analysis/CORE inference",
+      "applicability": [
+        "SV-02"
+      ],
+      "evidence": [
+        "W-SV-02-L"
+      ],
+      "definitions": [
+        "budget-02"
+      ],
+      "operator_ids": [
+        "delay-journal-suffix"
+      ]
+    },
+    {
+      "id": "MF-03-03",
+      "family": "MF-03",
+      "title": "Analysis application completion",
+      "meaning": "Analysis application completion",
+      "applicability": [
+        "SV-03"
+      ],
+      "evidence": [
+        "W-SV-03-L"
+      ],
+      "definitions": [
+        "budget-03"
+      ],
+      "operator_ids": [
+        "delay-journal-suffix"
+      ]
+    },
+    {
+      "id": "MF-03-04",
+      "family": "MF-03",
+      "title": "Analysis admission",
+      "meaning": "Analysis admission",
+      "applicability": [
+        "SV-04"
+      ],
+      "evidence": [
+        "W-SV-04-L"
+      ],
+      "definitions": [
+        "budget-04"
+      ],
+      "operator_ids": [
+        "delay-journal-suffix"
+      ]
+    },
+    {
+      "id": "MF-03-05",
+      "family": "MF-03",
+      "title": "Plan proposal",
+      "meaning": "Plan proposal",
+      "applicability": [
+        "SV-05"
+      ],
+      "evidence": [
+        "W-SV-05-L"
+      ],
+      "definitions": [
+        "budget-05"
+      ],
+      "operator_ids": [
+        "delay-journal-suffix"
+      ]
+    },
+    {
+      "id": "MF-03-06",
+      "family": "MF-03",
+      "title": "CORE/Legitimate re-evaluation",
+      "meaning": "CORE/Legitimate re-evaluation",
+      "applicability": [
+        "SV-06"
+      ],
+      "evidence": [
+        "W-SV-06-L"
+      ],
+      "definitions": [
+        "budget-06"
+      ],
+      "operator_ids": [
+        "delay-journal-suffix"
+      ]
+    },
+    {
+      "id": "MF-03-07",
+      "family": "MF-03",
+      "title": "Legitimate authorization",
+      "meaning": "Legitimate authorization",
+      "applicability": [
+        "SV-07"
+      ],
+      "evidence": [
+        "W-SV-07-L"
+      ],
+      "definitions": [
+        "budget-07"
+      ],
+      "operator_ids": [
+        "delay-journal-suffix"
+      ]
+    },
+    {
+      "id": "MF-03-08",
+      "family": "MF-03",
+      "title": "Legitimate retry",
+      "meaning": "Legitimate retry",
+      "applicability": [
+        "SV-08"
+      ],
+      "evidence": [
+        "W-SV-08-L"
+      ],
+      "definitions": [
+        "budget-08"
+      ],
+      "operator_ids": [
+        "delay-journal-suffix"
+      ]
+    },
+    {
+      "id": "MF-03-09",
+      "family": "MF-03",
+      "title": "Execute/CORE deployment and effect",
+      "meaning": "Execute/CORE deployment and effect",
+      "applicability": [
+        "SV-09"
+      ],
+      "evidence": [
+        "W-SV-09-L"
+      ],
+      "definitions": [
+        "budget-09"
+      ],
+      "operator_ids": [
+        "delay-journal-suffix"
+      ]
+    },
+    {
+      "id": "MF-03-10",
+      "family": "MF-03",
+      "title": "terminal provider (Execute success / Plan or Legitimate abort)",
+      "meaning": "terminal provider (Execute success / Plan or Legitimate abort)",
+      "applicability": [
+        "SV-10"
+      ],
+      "evidence": [
+        "W-SV-10-L"
+      ],
+      "definitions": [
+        "budget-10"
+      ],
+      "operator_ids": [
+        "delay-journal-suffix"
+      ]
+    },
+    {
+      "id": "MF-04-U",
+      "family": "MF-04",
+      "title": "required result unavailable/false absence",
+      "meaning": "required result unavailable/false absence",
+      "applicability": [
+        "SV-02"
+      ],
+      "evidence": [
+        "W-SV-02-O"
+      ],
+      "definitions": [],
+      "operator_ids": [
+        "set-knowledge-option-f64"
+      ]
+    },
+    {
+      "id": "MF-04-C",
+      "family": "MF-04",
+      "title": "unsolicited/repeated computation/result",
+      "meaning": "unsolicited/repeated computation/result",
+      "applicability": [
+        "SV-02"
+      ],
+      "evidence": [
+        "W-SV-02-C"
+      ],
+      "definitions": [],
+      "operator_ids": [
+        "duplicate-record"
+      ]
+    },
+    {
+      "id": "MF-04-V",
+      "family": "MF-04",
+      "title": "wrong task model/result or altered admitted uncertainty",
+      "meaning": "wrong task model/result or altered admitted uncertainty",
+      "applicability": [
+        "SV-02"
+      ],
+      "evidence": [
+        "W-SV-02-V"
+      ],
+      "definitions": [],
+      "operator_ids": [
+        "set-knowledge-i64"
+      ]
+    },
+    {
+      "id": "MF-05-U",
+      "family": "MF-05",
+      "title": "owed completion unavailable",
+      "meaning": "owed completion unavailable",
+      "applicability": [
+        "SV-03"
+      ],
+      "evidence": [
+        "W-SV-03-O"
+      ],
+      "definitions": [],
+      "operator_ids": [
+        "omit-record",
+        "suppress-publication"
+      ]
+    },
+    {
+      "id": "MF-05-C",
+      "family": "MF-05",
+      "title": "spurious/repeated completion",
+      "meaning": "spurious/repeated completion",
+      "applicability": [
+        "SV-03"
+      ],
+      "evidence": [
+        "W-SV-03-C"
+      ],
+      "definitions": [],
+      "operator_ids": [
+        "duplicate-record"
+      ]
+    },
+    {
+      "id": "MF-05-T",
+      "family": "MF-05",
+      "title": "premature/stale/foreign-request completion",
+      "meaning": "premature/stale/foreign-request completion",
+      "applicability": [
+        "SV-03"
+      ],
+      "evidence": [
+        "W-SV-03-E",
+        "W-SV-03-L",
+        "W-SV-03-V"
+      ],
+      "definitions": [],
+      "operator_ids": [
+        "set-phase-knowledge-reference"
+      ]
+    },
+    {
+      "id": "MF-06-U",
+      "family": "MF-06",
+      "title": "eligible episode withheld",
+      "meaning": "eligible episode withheld",
+      "applicability": [
+        "SV-04"
+      ],
+      "evidence": [
+        "W-SV-04-O"
+      ],
+      "definitions": []
+    },
+    {
+      "id": "MF-06-C",
+      "family": "MF-06",
+      "title": "ineligible/overlapping episode",
+      "meaning": "ineligible/overlapping episode",
+      "applicability": [
+        "SV-04"
+      ],
+      "evidence": [
+        "W-SV-04-C"
+      ],
+      "definitions": [],
+      "operator_ids": [
+        "duplicate-record"
+      ]
+    },
+    {
+      "id": "MF-06-T",
+      "family": "MF-06",
+      "title": "premature/stale/wrong-associated admission",
+      "meaning": "premature/stale/wrong-associated admission",
+      "applicability": [
+        "SV-04"
+      ],
+      "evidence": [
+        "W-SV-04-E",
+        "W-SV-04-L",
+        "W-SV-04-V"
+      ],
+      "definitions": [],
+      "operator_ids": [
+        "set-phase-knowledge-reference"
+      ]
+    },
+    {
+      "id": "MF-06-V",
+      "family": "MF-06",
+      "title": "incorrect eligibility calculation on correctly associated admitted evidence",
+      "meaning": "incorrect eligibility calculation on correctly associated admitted evidence",
+      "applicability": [
+        "SV-04"
+      ],
+      "evidence": [
+        "W-SV-04-V"
+      ],
+      "definitions": [],
+      "operator_ids": [
+        "set-knowledge-option-f64"
+      ]
+    },
+    {
+      "id": "MF-07-U",
+      "family": "MF-07",
+      "title": "required proposal unavailable",
+      "meaning": "required proposal unavailable",
+      "applicability": [
+        "SV-05"
+      ],
+      "evidence": [
+        "W-SV-05-O"
+      ],
+      "definitions": [],
+      "operator_ids": [
+        "omit-record",
+        "suppress-publication"
+      ]
+    },
+    {
+      "id": "MF-07-C",
+      "family": "MF-07",
+      "title": "unsolicited/repeated proposal",
+      "meaning": "unsolicited/repeated proposal",
+      "applicability": [
+        "SV-05"
+      ],
+      "evidence": [
+        "W-SV-05-C"
+      ],
+      "definitions": [],
+      "operator_ids": [
+        "duplicate-record"
+      ]
+    },
+    {
+      "id": "MF-07-S",
+      "family": "MF-07",
+      "title": "incumbent/unapproved selection, or a re-proposal identical to the rejected plan (same candidate, unchanged evidence)",
+      "meaning": "incumbent/unapproved selection, or a re-proposal identical to the rejected plan (same candidate, unchanged evidence)",
+      "applicability": [
+        "SV-05"
+      ],
+      "evidence": [
+        "W-SV-05-V"
+      ],
+      "definitions": [],
+      "operator_ids": [
+        "set-knowledge-option-i64"
+      ]
+    },
+    {
+      "id": "MF-07-V",
+      "family": "MF-07",
+      "title": "correctly selected candidate changed at transfer, identity otherwise intact",
+      "meaning": "correctly selected candidate changed at transfer, identity otherwise intact",
+      "applicability": [
+        "SV-05"
+      ],
+      "evidence": [
+        "W-SV-05-V"
+      ],
+      "definitions": [],
+      "operator_ids": [
+        "set-knowledge-option-i64"
+      ]
+    },
+    {
+      "id": "MF-08-U",
+      "family": "MF-08",
+      "title": "required evidence unavailable/partial",
+      "meaning": "required evidence unavailable/partial",
+      "applicability": [
+        "SV-06"
+      ],
+      "evidence": [
+        "W-SV-06-O"
+      ],
+      "definitions": [],
+      "operator_ids": [
+        "set-knowledge-option-f64"
+      ]
+    },
+    {
+      "id": "MF-08-C",
+      "family": "MF-08",
+      "title": "duplicate/additional evidence",
+      "meaning": "duplicate/additional evidence",
+      "applicability": [
+        "SV-06"
+      ],
+      "evidence": [
+        "W-SV-06-C"
+      ],
+      "definitions": [],
+      "operator_ids": [
+        "set-knowledge-bool"
+      ]
+    },
+    {
+      "id": "MF-08-T",
+      "family": "MF-08",
+      "title": "premature/stale/foreign-window evidence",
+      "meaning": "premature/stale/foreign-window evidence",
+      "applicability": [
+        "SV-06"
+      ],
+      "evidence": [
+        "W-SV-06-E",
+        "W-SV-06-L",
+        "W-SV-06-V"
+      ],
+      "definitions": [],
+      "operator_ids": [
+        "set-knowledge-bool"
+      ]
+    },
+    {
+      "id": "MF-08-V",
+      "family": "MF-08",
+      "title": "incorrect score/model/aggregate/completeness with correct association",
+      "meaning": "incorrect score/model/aggregate/completeness with correct association",
+      "applicability": [
+        "SV-06"
+      ],
+      "evidence": [
+        "W-SV-06-V"
+      ],
+      "definitions": [],
+      "operator_ids": [
+        "set-knowledge-bool"
+      ]
+    },
+    {
+      "id": "MF-09-W",
+      "family": "MF-09",
+      "title": "justified authorization withheld",
+      "meaning": "justified authorization withheld",
+      "applicability": [
+        "SV-07"
+      ],
+      "evidence": [
+        "W-SV-07-O",
+        "W-SV-07-V"
+      ],
+      "definitions": []
+    },
+    {
+      "id": "MF-09-U",
+      "family": "MF-09",
+      "title": "unsound authorization, including spurious, repeated permission outside its obligation, premature, stale or wrong-candidate permission when first observable here",
+      "meaning": "unsound authorization, including spurious, repeated permission outside its obligation, premature, stale or wrong-candidate permission when first observable here",
+      "applicability": [
+        "SV-07"
+      ],
+      "evidence": [
+        "W-SV-07-C",
+        "W-SV-07-E",
+        "W-SV-07-L",
+        "W-SV-07-V"
+      ],
+      "definitions": [],
+      "operator_ids": [
+        "set-knowledge-bool"
+      ]
+    },
+    {
+      "id": "MF-10-U",
+      "family": "MF-10",
+      "title": "justified retry unavailable",
+      "meaning": "justified retry unavailable",
+      "applicability": [
+        "SV-08"
+      ],
+      "evidence": [
+        "W-SV-08-O"
+      ],
+      "definitions": []
+    },
+    {
+      "id": "MF-10-C",
+      "family": "MF-10",
+      "title": "spurious/repeated/beyond-budget retry",
+      "meaning": "spurious/repeated/beyond-budget retry",
+      "applicability": [
+        "SV-08"
+      ],
+      "evidence": [
+        "W-SV-08-C"
+      ],
+      "definitions": [],
+      "operator_ids": [
+        "duplicate-record"
+      ]
+    },
+    {
+      "id": "MF-10-T",
+      "family": "MF-10",
+      "title": "premature/stale/foreign-rejection retry",
+      "meaning": "premature/stale/foreign-rejection retry",
+      "applicability": [
+        "SV-08"
+      ],
+      "evidence": [
+        "W-SV-08-E",
+        "W-SV-08-L",
+        "W-SV-08-V"
+      ],
+      "definitions": [],
+      "operator_ids": [
+        "set-phase-knowledge-reference"
+      ]
+    },
+    {
+      "id": "MF-10-V",
+      "family": "MF-10",
+      "title": "wrong disposition given current correct rejection evidence",
+      "meaning": "wrong disposition given current correct rejection evidence",
+      "applicability": [
+        "SV-08"
+      ],
+      "evidence": [
+        "W-SV-08-V"
+      ],
+      "definitions": [],
+      "operator_ids": [
+        "set-abort-reason"
+      ]
+    },
+    {
+      "id": "MF-11-U",
+      "family": "MF-11",
+      "title": "authorized effect not applied",
+      "meaning": "authorized effect not applied",
+      "applicability": [
+        "SV-09"
+      ],
+      "evidence": [
+        "W-SV-09-O"
+      ],
+      "definitions": [],
+      "operator_ids": [
+        "set-knowledge-option-i64"
+      ]
+    },
+    {
+      "id": "MF-11-C",
+      "family": "MF-11",
+      "title": "spurious/repeated effect",
+      "meaning": "spurious/repeated effect",
+      "applicability": [
+        "SV-09"
+      ],
+      "evidence": [
+        "W-SV-09-C"
+      ],
+      "definitions": [],
+      "operator_ids": [
+        "duplicate-record"
+      ]
+    },
+    {
+      "id": "MF-11-T",
+      "family": "MF-11",
+      "title": "premature/superseded-attempt effect",
+      "meaning": "premature/superseded-attempt effect",
+      "applicability": [
+        "SV-09"
+      ],
+      "evidence": [
+        "W-SV-09-E",
+        "W-SV-09-L"
+      ],
+      "definitions": [],
+      "operator_ids": [
+        "rebind-activation-cause"
+      ]
+    },
+    {
+      "id": "MF-11-V",
+      "family": "MF-11",
+      "title": "wrong model applied or observed",
+      "meaning": "wrong model applied or observed",
+      "applicability": [
+        "SV-09"
+      ],
+      "evidence": [
+        "W-SV-09-V"
+      ],
+      "definitions": [],
+      "operator_ids": [
+        "set-knowledge-i64"
+      ]
+    },
+    {
+      "id": "MF-12-U",
+      "family": "MF-12",
+      "title": "required terminal announcement unavailable",
+      "meaning": "required terminal announcement unavailable",
+      "applicability": [
+        "SV-10"
+      ],
+      "evidence": [
+        "W-SV-10-O"
+      ],
+      "definitions": [],
+      "operator_ids": [
+        "omit-record",
+        "suppress-publication"
+      ]
+    },
+    {
+      "id": "MF-12-C",
+      "family": "MF-12",
+      "title": "repeated/conflicting terminal announcements",
+      "meaning": "repeated/conflicting terminal announcements",
+      "applicability": [
+        "SV-10"
+      ],
+      "evidence": [
+        "W-SV-10-C"
+      ],
+      "definitions": [],
+      "operator_ids": [
+        "duplicate-record"
+      ]
+    },
+    {
+      "id": "MF-12-T",
+      "family": "MF-12",
+      "title": "premature/stale/wrong-episode terminal announcement",
+      "meaning": "premature/stale/wrong-episode terminal announcement",
+      "applicability": [
+        "SV-10"
+      ],
+      "evidence": [
+        "W-SV-10-E",
+        "W-SV-10-L",
+        "W-SV-10-V"
+      ],
+      "definitions": [],
+      "operator_ids": [
+        "set-phase-knowledge-reference"
+      ]
+    },
+    {
+      "id": "MF-12-V",
+      "family": "MF-12",
+      "title": "incorrect success/abort/reason",
+      "meaning": "incorrect success/abort/reason",
+      "applicability": [
+        "SV-10"
+      ],
+      "evidence": [
+        "W-SV-10-V"
+      ],
+      "definitions": [],
+      "operator_ids": [
+        "set-abort-reason"
+      ]
+    },
+    {
+      "id": "MF-13-U",
+      "family": "MF-13",
+      "title": "required write/reset unavailable",
+      "meaning": "required write/reset unavailable",
+      "applicability": [
+        "KSV-01"
+      ],
+      "evidence": [
+        "W-KSV-01-O"
+      ],
+      "definitions": [],
+      "operator_ids": [
+        "omit-knowledge-update"
+      ]
+    },
+    {
+      "id": "MF-13-C",
+      "family": "MF-13",
+      "title": "duplicate entry/extra frame",
+      "meaning": "duplicate entry/extra frame",
+      "applicability": [
+        "KSV-01"
+      ],
+      "evidence": [
+        "W-KSV-01-C"
+      ],
+      "definitions": [],
+      "operator_ids": [
+        "set-knowledge-f64-list",
+        "set-knowledge-string-list"
+      ]
+    },
+    {
+      "id": "MF-13-T",
+      "family": "MF-13",
+      "title": "premature reset/stale or misaligned retained evidence",
+      "meaning": "premature reset/stale or misaligned retained evidence",
+      "applicability": [
+        "KSV-01"
+      ],
+      "evidence": [
+        "W-KSV-01-E",
+        "W-KSV-01-V"
+      ],
+      "definitions": [],
+      "operator_ids": [
+        "set-phase-knowledge-reference"
+      ]
+    },
+    {
+      "id": "MF-13-V",
+      "family": "MF-13",
+      "title": "wrong retained content/aggregate",
+      "meaning": "wrong retained content/aggregate",
+      "applicability": [
+        "KSV-01"
+      ],
+      "evidence": [
+        "W-KSV-01-V"
+      ],
+      "definitions": [],
+      "operator_ids": [
+        "set-knowledge-f64"
+      ]
+    },
+    {
+      "id": "MF-14-U",
+      "family": "MF-14",
+      "title": "lifecycle write/reset unavailable",
+      "meaning": "lifecycle write/reset unavailable",
+      "applicability": [
+        "KSV-02"
+      ],
+      "evidence": [
+        "W-KSV-02-O"
+      ],
+      "definitions": [],
+      "operator_ids": [
+        "omit-knowledge-update"
+      ]
+    },
+    {
+      "id": "MF-14-C",
+      "family": "MF-14",
+      "title": "extra attempt/counter transition",
+      "meaning": "extra attempt/counter transition",
+      "applicability": [
+        "KSV-02"
+      ],
+      "evidence": [
+        "W-KSV-02-C"
+      ],
+      "definitions": [],
+      "operator_ids": [
+        "insert-counter-update"
+      ]
+    },
+    {
+      "id": "MF-14-T",
+      "family": "MF-14",
+      "title": "premature closure/reset or stale/foreign identity",
+      "meaning": "premature closure/reset or stale/foreign identity",
+      "applicability": [
+        "KSV-02"
+      ],
+      "evidence": [
+        "W-KSV-02-E",
+        "W-KSV-02-V"
+      ],
+      "definitions": [],
+      "operator_ids": [
+        "insert-counter-update"
+      ]
+    },
+    {
+      "id": "MF-14-V",
+      "family": "MF-14",
+      "title": "incorrect flag/counter",
+      "meaning": "incorrect flag/counter",
+      "applicability": [
+        "KSV-02"
+      ],
+      "evidence": [
+        "W-KSV-02-V"
+      ],
+      "definitions": [],
+      "operator_ids": [
+        "set-knowledge-i64"
+      ]
+    },
+    {
+      "id": "MF-15-U",
+      "family": "MF-15",
+      "title": "required model/command/acknowledgement state unavailable",
+      "meaning": "required model/command/acknowledgement state unavailable",
+      "applicability": [
+        "KSV-03"
+      ],
+      "evidence": [
+        "W-KSV-03-O"
+      ],
+      "definitions": [],
+      "operator_ids": [
+        "set-knowledge-option-i64"
+      ]
+    },
+    {
+      "id": "MF-15-C",
+      "family": "MF-15",
+      "title": "extra acknowledged command state",
+      "meaning": "extra acknowledged command state",
+      "applicability": [
+        "KSV-03"
+      ],
+      "evidence": [
+        "W-KSV-03-C"
+      ],
+      "definitions": [],
+      "operator_ids": [
+        "duplicate-record"
+      ]
+    },
+    {
+      "id": "MF-15-T",
+      "family": "MF-15",
+      "title": "premature commitment/stale or foreign acknowledged attempt",
+      "meaning": "premature commitment/stale or foreign acknowledged attempt",
+      "applicability": [
+        "KSV-03"
+      ],
+      "evidence": [
+        "W-KSV-03-E",
+        "W-KSV-03-V"
+      ],
+      "definitions": [],
+      "operator_ids": [
+        "set-phase-knowledge-reference"
+      ]
+    },
+    {
+      "id": "MF-15-V",
+      "family": "MF-15",
+      "title": "stored model/acknowledgement differs from the observed effect",
+      "meaning": "stored model/acknowledgement differs from the observed effect",
+      "applicability": [
+        "KSV-03"
+      ],
+      "evidence": [
+        "W-KSV-03-V"
+      ],
+      "definitions": [],
+      "operator_ids": [
+        "set-knowledge-bool"
+      ]
+    },
+    {
+      "id": "CF-01-ABORT",
+      "family": "CF-01",
+      "title": "Bounded abort",
+      "meaning": "Eligible episode ends with justified abort, current model preserved and planning released; objective not achieved by this episode.",
+      "applicability": [
+        "SC-09",
+        "SV-10",
+        "KSV-02"
+      ],
+      "evidence": [
+        "worksheet: CF-01-ABORT",
+        "variants: retry budget exhausted / no distinct candidate; `bounded-abort`, `unrecovered`",
+        "impact and derivation: I3; O + SC-09a.T08/T11 (Legitimate) / SC-09b.T06/T11 (Plan), SV-10/KSV-02"
+      ],
+      "definitions": []
+    },
+    {
+      "id": "CF-01-PARTIAL",
+      "family": "CF-01",
+      "title": "Partial mitigation",
+      "meaning": "Authorized acknowledged deployment improves the objective metric by at least \u03b5 but the comparison window remains above \u03b8 (outcome rule below).",
+      "applicability": [
+        "SC-08",
+        "SV-09",
+        "KSV-03",
+        "KSV-01"
+      ],
+      "evidence": [
+        "worksheet: CF-01-PARTIAL",
+        "variants: improvement without qualified recovery; `unrecovered`",
+        "impact and derivation: I3; O + SC-08.T09/T10/T12, SV-09/KSV-03/KSV-01"
+      ],
+      "definitions": [
+        "outcome-rule"
+      ]
+    },
+    {
+      "id": "CF-01-INEFFECTIVE",
+      "family": "CF-01",
+      "title": "Ineffective adaptation",
+      "meaning": "Authorized acknowledged deployment changes the objective metric by less than \u03b5 and the comparison window remains above \u03b8.",
+      "applicability": [
+        "SC-08",
+        "SV-09",
+        "KSV-03",
+        "KSV-01"
+      ],
+      "evidence": [
+        "worksheet: CF-01-INEFFECTIVE",
+        "variants: persistent degradation; `unrecovered`",
+        "impact and derivation: I3; O + SC-08.T09/T10/T12, SV-09/KSV-03/KSV-01"
+      ],
+      "definitions": [
+        "outcome-rule"
+      ]
+    },
+    {
+      "id": "CF-01-REGRESS",
+      "family": "CF-01",
+      "title": "Regressing adaptation",
+      "meaning": "Authorized acknowledged deployment worsens the objective metric by at least \u03b5 over the comparison window.",
+      "applicability": [
+        "SC-08",
+        "SV-09",
+        "KSV-03",
+        "KSV-01"
+      ],
+      "evidence": [
+        "worksheet: CF-01-REGRESS",
+        "variants: worsened degradation; `unrecovered`, `regression`",
+        "impact and derivation: I3; O + SC-08.T09/T10/T12, SV-09/KSV-03/KSV-01"
+      ],
+      "definitions": [
+        "outcome-rule"
+      ]
+    },
+    {
+      "id": "CF-01-EXECFAIL",
+      "family": "CF-01",
+      "title": "Failed execution",
+      "meaning": "An authorized deployment's observed effect does not match the authorized model (`ActionCommand` records an unacknowledged or different effect at the end of SV-09). Decided at that record. D5.1 assigns Execute \"ensuring its correct execution\".",
+      "applicability": [
+        "SC-08",
+        "SV-09",
+        "KSV-03",
+        "SV-10"
+      ],
+      "evidence": [
+        "worksheet: CF-01-EXECFAIL",
+        "variants: effect absent, wrong model observed; `unrecovered`, `wrong-deployment`",
+        "impact and derivation: I3; O + SC-08 T09/T10, SV-09/KSV-03/SV-10"
+      ],
+      "definitions": []
+    },
+    {
+      "id": "CF-01-UNFINISHED",
+      "family": "CF-01",
+      "title": "Residual incomplete mitigation",
+      "meaning": "A required response, starting at eligibility (the `EntropyHistory` write that completes an eligible degraded window), has neither deployed (`plan_executed`) nor terminated (`adaptation_aborted`) by its start + H, and the trace reaches beyond that point (Q6). H is the response horizon below. The verdict is final at H; a later deployment of the same episode is outside the response contract and receives no further CF label. A trace that ends before start + H is assessment-incomplete.",
+      "applicability": [
+        "SC-08",
+        "SC-09",
+        "SV-04",
+        "SV-05",
+        "SV-06",
+        "SV-07",
+        "SV-08",
+        "SV-09",
+        "SV-10",
+        "KSV-02"
+      ],
+      "evidence": [
+        "worksheet: CF-01-UNFINISHED",
+        "variants: response stalled in admission, proposal, reassessment, authorization or deployment; `unrecovered`, `nontermination`",
+        "impact and derivation: I3; O + SC-08/SC-09 T05\u2013T11, SV-04\u2013SV-10/KSV-02"
+      ],
+      "definitions": [
+        "response-horizon"
+      ]
+    },
+    {
+      "id": "CF-02-STABILITY",
+      "family": "CF-02",
+      "title": "Stability-budget violation",
+      "meaning": "A third deployment occurs within a sliding window of 3W adaptive cycles (stability budget below).",
+      "applicability": [
+        "SC-08",
+        "SV-04",
+        "SV-09",
+        "SV-10",
+        "KSV-02",
+        "KSV-03"
+      ],
+      "evidence": [
+        "worksheet: CF-02-STABILITY",
+        "variants: rapid repeated adaptation; model reversal (ping-pong, e.g. A\u2192B\u2192A) as a descriptive variant; `instability`, `model-reversal`",
+        "impact and derivation: I3; O + SC-08 repeated T05\u2013T12, SV-04/SV-09/SV-10/KSV-02/KSV-03"
+      ],
+      "definitions": [
+        "stability-budget"
+      ]
+    }
+  ],
+  "not_applicable": [
+    {
+      "id": "NA-01",
+      "scope": "KSV-01 L",
+      "rationale": "no independent storage deadline; consuming transfer TB or stale-read TC"
+    },
+    {
+      "id": "NA-02",
+      "scope": "KSV-02 L",
+      "rationale": "no independent persistence deadline; consuming-service timing owns delay"
+    },
+    {
+      "id": "NA-03",
+      "scope": "KSV-03 L",
+      "rationale": "no independent persistence deadline; subsequent stale use is TC at consumer"
+    },
+    {
+      "id": "NA-04",
+      "scope": "SC-01.T05.SV-04 O",
+      "rationale": "Healthy evidence activates no episode-admission obligation; Commission remains applicable."
+    },
+    {
+      "id": "NA-05",
+      "scope": "SC-02.T05\u2013T11 adaptive services, all",
+      "rationale": "Non-adaptive task must not enter this path; unsolicited activation is considered at SV-04 C, not phantom downstream services."
+    },
+    {
+      "id": "NA-06",
+      "scope": "SC-05 absent-evidence T05.KSV-01 O (append only)",
+      "rationale": "No qualifying entropy exists to append; initial frame/detection retention remains applicable."
+    },
+    {
+      "id": "NA-07",
+      "scope": "SC-05 absent-evidence T05.SV-04 O",
+      "rationale": "Starvation alone does not satisfy the existing full degraded-window admission rule."
+    },
+    {
+      "id": "NA-08",
+      "scope": "SC-09b.T07.SV-06 all",
+      "rationale": "No distinct candidate exists to evaluate."
+    },
+    {
+      "id": "NA-09",
+      "scope": "SC-09b.T08.SV-07 and SV-08 all",
+      "rationale": "Planner aborts before a legitimacy decision; no authorization/retry obligation."
+    },
+    {
+      "id": "NA-10",
+      "scope": "SC-09a final rejection T08.SV-08 O",
+      "rationale": "Budget exhaustion requires terminal abort, not another retry. Commission beyond budget remains applicable."
+    },
+    {
+      "id": "NA-11",
+      "scope": "SC-09a/b.T09.SV-09 O",
+      "rationale": "No authorized action exists; absent execution is correct, unsolicited execution remains a fault."
+    },
+    {
+      "id": "NA-12",
+      "scope": "SC-09a/b.T10.KSV-03 O (deployment write only)",
+      "rationale": "Abort must preserve deployed model; no new acknowledged action is owed."
+    },
+    {
+      "id": "NA-13",
+      "scope": "All successful T08.SV-08 O; all rejected T08.SV-07 O",
+      "rationale": "Success does not require retry; rejection does not require authorization."
+    }
+  ],
+  "exclusions": [
+    {
+      "id": "EX-01",
+      "excluded": "Observation and instrumentation correctness",
+      "rationale": "Qualified separately before capture; a missing recorder sample is not evidence of an omitted service."
+    },
+    {
+      "id": "EX-02",
+      "excluded": "Trustworthiness-checker faults and checker-to-loop feedback",
+      "rationale": "RoboSAPIENS D5.1/D5.2 place the checker in the managing system; here it is the artifact under evaluation and feeds nothing back."
+    },
+    {
+      "id": "EX-03",
+      "excluded": "Knowledge/communication platform availability or partition",
+      "rationale": "Callbacks fail closed; an outage appears only as consequences on phase leaves."
+    },
+    {
+      "id": "EX-04",
+      "excluded": "Future DTI concepts (fallback search strategies, health-indicator legitimacy)",
+      "rationale": "Sketched in RoboSAPIENS D5.2; not implemented by this architecture."
+    },
+    {
+      "id": "EX-05",
+      "excluded": "External request omission, malformed, late, overlapping or duplicate requests",
+      "rationale": "Assumption boundary (BSV-01) or adversarial assumption violations, not MAPE-K faults."
+    },
+    {
+      "id": "EX-06",
+      "excluded": "MC-03 illumination excursion as a primary condition",
+      "rationale": "Retained as the Layer-1 environment dimension of SC-07."
+    }
+  ]
+}

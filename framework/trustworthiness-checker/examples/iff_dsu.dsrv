@@ -1,0 +1,30 @@
+// Run with: cargo run --features ros --profile dev-fast -- --input-ros-topics examples/iff_dsu_map.json examples/iff_dsu.dsrv
+// Cameras encoded as: true == use the left camera (ORBBEC). false = use the right camera (Intel)
+in rawHuman: Struct<number_of_humans: Int, ...>
+in useNucOne: Bool
+in reqUseNucOne: Bool
+out hasError: Bool
+out hadError: Bool
+out cameraSwap: Bool
+out swapRequest: Bool
+out swapRequestSticky: Bool
+out safeSwap: Bool
+aux swapRequestHelper: Bool
+aux numberOfHumans: Int
+
+numberOfHumans = rawHuman.number_of_humans
+swapRequest = !(reqUseNucOne == default(reqUseNucOne[1], true))
+swapRequestHelper = if cameraSwap then swapRequest else default(swapRequestHelper[1], swapRequest)
+swapRequestSticky = default(swapRequestHelper[1], false) || swapRequest
+
+// Denotes if we swapped cameras.
+// Default expr encapsulates that we expect the system to use left camera when booted
+// init is to make sure this var is never NoVal. If it is NoVal it means we haven't swapped.
+cameraSwap = init(!(default(useNucOne[1], true) == useNucOne), false)
+
+safeSwap = cameraSwap => numberOfHumans == 0 // cameraSwap implies no humans - either we are not swapping or we are swapping when no people are present
+
+// Implication: swapRequestSticky implies swapping safely and then negated
+// Negated: Because the logic is inverted
+hasError = !(swapRequestSticky => safeSwap)
+hadError = hasError || default(hadError[1], false) // Globally

@@ -1,0 +1,314 @@
+// Architectural consistency monitor (C1–C9) for the RQ3 capability-ablation
+// study over source-validated, explicitly projected classic reference runs.
+// This is NOT an alternative production decoder; see the paired study contract.
+// One complete epoch per execution; historical tables are intentionally uncapped.
+use experimental::high_level_dsrv
+use std::list
+use std::option::*
+use std::stream
+
+type Caps = Struct<reads: Bool, writes: Bool, identity: Bool, writers: Bool, causality: Bool>
+type Evidence = Struct<key: Str, ref: Str, rank: Int, value: Str, writer: Str, name: Str>
+type Fact = Struct<epoch: Str, seq: Int, kind: Str, activation: Str, producer: Str,
+  role: Str, reader: Str, key: Str, present: Bool, ref: Str, rank: Int, value: Str,
+  writer: Str, node: Str, cause: Str, emission: Str, topic: Str, ordinal: Int,
+  outcome_role: Str, slots: List<Evidence>, caps: Caps>
+type Acquisition = Struct<activation: Str, evidence: Evidence>
+
+in fact: Fact
+
+// Per-tick evaluation status codes expected by the RQ3 ablation harness.
+const evaluated: Int = 0
+const unobservable: Int = 1
+const invalid_premise: Int = 2
+
+// --- Architectural binding tables for ScrewDetection (C4–C8) ---
+
+def may_write(f: Fact) -> Bool = f.producer == f.role && match(f.role) {
+  "Monitor" -> f.key == "FrameRef",
+  "Analysis" -> std::list::contains(
+    ["Detections", "EntropyHistory", "RunningAvgEntropy", "InPlanning", "ReplanningCounter"], f.key),
+  "Plan" -> std::list::contains(["CandidateModel", "InPlanning"], f.key),
+  "Legitimate" -> std::list::contains(["LegitResult", "ReplanningCounter", "InPlanning"], f.key),
+  "Execute" -> std::list::contains(
+    ["ActiveModel", "ActionCommand", "EntropyHistory", "RunningAvgEntropy", "InPlanning"], f.key),
+  _ -> false,
+}
+
+def may_read(f: Fact) -> Bool = f.producer == f.role && match(f.role) {
+  "Analysis" -> std::list::contains(["FrameRef", "ActiveModel", "EntropyHistory", "InPlanning"], f.key),
+  "Plan" -> std::list::contains(["ActiveModel", "ReplanningCounter", "InPlanning"], f.key),
+  "Legitimate" -> std::list::contains(
+    ["CandidateModel", "RunningAvgEntropy", "ReplanningCounter", "EntropyHistory", "InPlanning"], f.key),
+  "Execute" -> std::list::contains(
+    ["LegitResult", "CandidateModel", "ActionCommand", "FrameRef", "Detections"], f.key),
+  _ -> false,
+}
+
+def startup(f: Fact) -> Bool = f.node == "Monitor" && std::list::contains(
+  ["ActiveModel", "EntropyHistory", "RunningAvgEntropy", "InPlanning", "ReplanningCounter"], f.key)
+
+def rmw(f: Fact) -> Bool =
+  (f.role == "Analysis" && f.key == "EntropyHistory")
+  || (f.role == "Legitimate" && f.key == "ReplanningCounter")
+
+def boundary(topic: Str) -> Str = match(topic) {
+  "observation_recorded" -> "Analysis",
+  "anomaly_detected" -> "Plan",
+  "plan_rejected" -> "Plan",
+  "plan_generated" -> "Legitimate",
+  "plan_validated" -> "Execute",
+  _ -> "",
+}
+
+def handoff(role: Str, key: Str) -> Bool = match(role) {
+  "Analysis" -> key == "FrameRef",
+  "Plan" -> key == "ReplanningCounter",
+  "Legitimate" -> key == "CandidateModel",
+  "Execute" -> std::list::contains(["CandidateModel", "LegitResult"], key),
+  _ -> false,
+}
+
+def consumer_role(role: Str) -> Bool =
+  std::list::contains(["Analysis", "Plan", "Legitimate", "Execute"], role)
+
+def slot_key(slots: List<Evidence>, key: Str) -> Bool =
+  std::list::any(slots, \s -> s.key == key)
+
+def required_slots(p: Fact, role: Str) -> Bool = match(role) {
+  "Analysis" -> slot_key(p.slots, "FrameRef"),
+  "Plan" -> slot_key(p.slots, "ReplanningCounter"),
+  "Legitimate" -> slot_key(p.slots, "CandidateModel"),
+  "Execute" -> slot_key(p.slots, "CandidateModel") && slot_key(p.slots, "LegitResult"),
+  _ -> true,
+}
+
+// --- Pure journal-query helpers ---
+
+def evidence(f: Fact) -> Evidence =
+  { key: f.key, ref: f.ref, rank: f.rank, value: f.value, writer: f.writer, name: "" }
+
+def commit(f: Fact) -> Bool = f.kind == "Write" || f.kind == "Knowledge"
+
+def selected(f: Fact) -> Str = if f.present then f.ref else ""
+
+// A dense position index contains only received projected facts; hidden ticks
+// stay hidden. Origin is established only when the retained commit at `rank`
+// matches `ref` verbatim.
+def known_ref(positions: List<Fact>, ref: Str, rank: Int) -> Bool =
+  is_some_and(std::list::nth(positions, rank - 1), \entry -> commit(entry) && entry.ref == ref)
+
+def latest_ref(latest: List<Fact>, key: Str) -> Str =
+  List.fold(\found: Str, w: Fact -> if w.key == key then w.ref else found, "", latest)
+
+def same_ref(slots: List<Evidence>, e: Evidence) -> Bool =
+  std::list::any(slots, \s -> s.key == e.key && s.ref == e.ref)
+
+// Retain last-match semantics on duplicate emissions to match reference.py.
+def find_cause(pubs: List<Fact>, cause: Str) -> Option<Fact> =
+  if cause == "" then None
+  else List.fold(\found: Option<Fact>, p: Fact -> if p.emission == cause then Some(p) else found, None, pubs)
+
+def find_previous(rows: List<Fact>, f: Fact, by_reader: Bool) -> Option<Fact> =
+  std::list::find(rows, \r ->
+    r.key == f.key && (if by_reader then r.reader == f.reader else r.activation == f.activation))
+
+def has_start(starts: List<Fact>, id: Str) -> Bool =
+  std::list::any(starts, \s -> s.activation == id)
+
+def metadata_changed(starts: List<Fact>, f: Fact) -> Bool =
+  std::list::any(starts, \s -> s.activation == f.activation &&
+    (s.role != f.role || s.producer != f.producer || s.reader != f.reader || s.cause != f.cause))
+
+def origin_ok(positions: List<Fact>, reads: List<Fact>) -> Bool =
+  std::list::all(reads, \r -> !r.present || known_ref(positions, r.ref, r.rank))
+
+// Snapshot feasibility: every read in `reads` must be simultaneously valid at
+// some commit point between max(lower bounds) and min(upper bounds).
+def lower(r: Fact) -> Int = if r.present then r.rank else 0
+def upper(history: List<Fact>, r: Fact, horizon: Int) -> Int =
+  List.fold(\end: Int, w: Fact ->
+    if w.key == r.key && (!r.present || w.seq > r.rank) && w.seq < end then w.seq else end,
+    horizon + 1, history)
+def snapshot(history: List<Fact>, reads: List<Fact>, horizon: Int) -> Bool =
+  List.fold(\lo: Int, r: Fact -> if lower(r) > lo then lower(r) else lo, 0, reads)
+  < List.fold(\hi: Int, r: Fact -> if upper(history, r, horizon) < hi then upper(history, r, horizon) else hi,
+              horizon + 1, reads)
+
+def reused(starts: List<Fact>, f: Fact, receiving_role: Str) -> Bool =
+  receiving_role != "" && std::list::any(starts, \s -> s.cause == f.cause && s.cause != "")
+
+// --- Shared replay tables and capability bundles ---
+
+aux has_access_identity: Bool = fact.caps.reads && fact.caps.writes && fact.caps.identity
+aux has_full_caps: Bool = has_access_identity && fact.caps.writers && fact.caps.causality
+
+aux positions = std::stream::append_when(true, fact)
+aux history = std::stream::append_when(commit(fact), fact)
+aux publications = std::stream::append_when(fact.kind == "Event", fact)
+aux cause: Option<Fact> = find_cause(publications.before, fact.cause)
+aux all_starts = std::stream::append_when(
+  fact.kind == "Start" && is_some_and(cause, \p -> boundary(p.topic) != ""), fact)
+
+aux latest_before: List<Fact> = default(latest[1], [])
+aux latest: List<Fact> = if commit(fact)
+  then List.append(List.filter(\w: Fact -> w.key != fact.key, latest_before), fact)
+  else latest_before
+
+aux starts_before: List<Fact> = default(starts[1], [])
+aux starts: List<Fact> = if fact.kind == "Start" then List.append(starts_before, fact)
+  else if fact.kind == "End" then List.filter(\s: Fact -> s.activation != fact.activation, starts_before)
+  else starts_before
+
+// --- C1 (Freshness): a read names the newest version written before it ---
+// Freshness requires read, write, and identity capabilities.
+out p1_status: Int = if has_access_identity then evaluated else unobservable
+// A read selects something other than the latest preceding commit for its key.
+out p1_violation: Bool = p1_status == evaluated && fact.kind == "Read"
+  && selected(fact) != latest_ref(latest_before, fact.key)
+
+// --- C2 (Snapshot): reads between an activation's writes were current at one point ---
+aux read_log_before: List<Fact> = default(read_log[1], [])
+aux read_log: List<Fact> = if fact.kind == "Read" then List.append(read_log_before, fact)
+  else if fact.kind == "Write" || fact.kind == "End"
+  then List.filter(\r: Fact -> r.activation != fact.activation, read_log_before)
+  else read_log_before
+aux cohort: List<Fact> = List.filter(\r: Fact -> r.activation == fact.activation, read_log)
+
+// Snapshot evaluation also requires retained origins for present cohort references.
+out p2_status: Int = if !has_access_identity then unobservable
+  else if fact.kind == "Read" && !origin_ok(positions.before, cohort) then invalid_premise
+  else evaluated
+// The activation’s current read cohort cannot share a single commit point.
+out p2_violation: Bool = p2_status == evaluated && fact.kind == "Read"
+  && !snapshot(history.before, cohort, fact.seq)
+
+// --- C3 (Monotonic reads): a reader never regresses to an older or absent version ---
+aux last_reads_before: List<Fact> = default(last_reads[1], [])
+aux last_reads: List<Fact> = if fact.kind == "Read"
+  then List.append(List.filter(\r: Fact -> !(r.reader == fact.reader && r.key == fact.key), last_reads_before), fact)
+  else last_reads_before
+aux prior_read: Option<Fact> = find_previous(last_reads_before, fact, true)
+
+// Monotonicity needs known origins for present current and prior references.
+out p3_status: Int = if !has_access_identity then unobservable
+  else if monotonic_missing then invalid_premise
+  else evaluated
+where {
+  monotonic_missing: Bool = fact.kind == "Read"
+    && ((fact.present && !known_ref(positions.before, fact.ref, fact.rank))
+      || is_some_and(prior_read, \r -> r.present && !known_ref(positions.before, r.ref, r.rank)))
+}
+// The same reader and key regresses to an older or absent selection.
+out p3_violation: Bool = p3_status == evaluated && fact.kind == "Read"
+  && is_some_and(prior_read, \r ->
+    (r.present && !fact.present) || (r.present && fact.present && fact.rank < r.rank))
+
+// --- C4 (Causal handoff): a stage uses the evidence versions announced by its cause ---
+aux bad_handoff_premise: Bool =
+  !is_some_and(cause, \p -> boundary(p.topic) == fact.role && required_slots(p, fact.role))
+aux checks_handoff: Bool = consumer_role(fact.role)
+  && std::list::contains(["Start", "Read", "End"], fact.kind)
+aux p4_counterexample: Bool = fact.caps.identity && fact.caps.causality
+  && !bad_handoff_premise && checks_handoff
+  && is_some_and(cause, \p ->
+    (fact.kind == "Read" && handoff(fact.role, fact.key) && (!fact.present || !same_ref(p.slots, evidence(fact))))
+    || (fact.kind == "End" && std::list::any(fact.slots, \e -> handoff(fact.role, e.key) && !same_ref(p.slots, e))))
+
+// A counterexample takes precedence; otherwise capabilities and a matching handoff are required.
+out p4_status: Int = if p4_counterexample then evaluated
+  else if !(fact.caps.reads && fact.caps.identity && fact.caps.causality) then unobservable
+  else if checks_handoff && bad_handoff_premise then invalid_premise
+  else evaluated
+// A required read or cited End slot disagrees with the causal publication.
+out p4_violation: Bool = p4_counterexample
+
+// --- C5 (Write ownership): a stage writes only its assigned keys ---
+// Writes must be visible; startup Knowledge also needs writer capability.
+out p5_status: Int = if !fact.caps.writes then unobservable
+  else if fact.kind == "Knowledge" && !fact.caps.writers then invalid_premise
+  else evaluated
+// A write breaks stage ownership or producer agreement, or startup Knowledge is not permitted.
+out p5_violation: Bool = p5_status == evaluated
+  && ((fact.kind == "Write" && !may_write(fact)) || (fact.kind == "Knowledge" && !startup(fact)))
+
+// --- C6 (Declared reads): a stage reads only its assigned keys ---
+// Declared-read checks require read capability.
+out p6_status: Int = if fact.caps.reads then evaluated else unobservable
+// A read uses an undeclared key or its producer differs from its role.
+out p6_violation: Bool = p6_status == evaluated && fact.kind == "Read" && !may_read(fact)
+
+// --- C7 (RMW freshness): a declared read-modify-write uses a still-current base ---
+aux bases_before: List<Fact> = default(bases[1], [])
+aux bases: List<Fact> = if fact.kind == "Read" || fact.kind == "Write"
+  then List.append(List.filter(\r: Fact -> !(r.activation == fact.activation && r.key == fact.key), bases_before), fact)
+  else if fact.kind == "End" then List.filter(\r: Fact -> r.activation != fact.activation, bases_before)
+  else bases_before
+aux rmw_base: Option<Fact> = find_previous(bases_before, fact, false)
+
+// Read-modify-write checks need access identity and a prior base for applicable writes.
+out p7_status: Int = if !has_access_identity then unobservable
+  else if fact.kind == "Write" && rmw(fact) && is_none(rmw_base) then invalid_premise
+  else evaluated
+// An applicable write uses a base that is no longer the latest commit.
+out p7_violation: Bool = p7_status == evaluated && fact.kind == "Write" && rmw(fact)
+  && is_some_and(rmw_base, \r -> selected(r) != latest_ref(latest_before, fact.key))
+
+// --- C8 (At-most-once triggering): a publication triggers at most one receiving activation ---
+// Causality must be visible, and a nonempty Start cause must resolve.
+out p8_status: Int = if !fact.caps.causality then unobservable
+  else if fact.kind == "Start" && fact.cause != "" && is_none(cause) then invalid_premise
+  else evaluated
+// A mapped publication triggers more than one receiving activation.
+out p8_violation: Bool = p8_status == evaluated && fact.kind == "Start" && fact.cause != ""
+  && is_some_and(cause, \p -> reused(all_starts.before, fact, boundary(p.topic)))
+
+// --- C9 (Observation integrity): lifecycles, metadata, emissions and evidence agree ---
+def integrity_violation(
+  f: Fact,
+  active_starts: List<Fact>,
+  boundary_starts: List<Fact>,
+  pubs: List<Fact>,
+  waking_cause: Option<Fact>,
+  access_identity: Bool,
+) -> Bool =
+  bad_start
+  || (in_activation && (
+    bad_lifecycle || bad_outcome_role || bad_emission_order
+    || conflicting_acquisition || unacquired_slot))
+where {
+  acquired_before: List<Acquisition> = default(acquired[1], [])
+  acquired: List<Acquisition> = if (f.kind == "Read" || f.kind == "Write")
+    && f.present && has_start(active_starts, f.activation)
+    && !std::list::any(acquired_before, \a -> a.activation == f.activation && a.evidence.ref == f.ref)
+    then List.append(acquired_before, { activation: f.activation, evidence: evidence(f) })
+    else if f.kind == "End" then List.filter(\a: Acquisition -> a.activation != f.activation, acquired_before)
+    else acquired_before
+  my_acquired: List<Acquisition> = List.filter(\a: Acquisition -> a.activation == f.activation, acquired_before)
+  last_ordinal: Int = if f.kind == "Event"
+    then List.fold(\n: Int, p: Fact -> if p.activation == f.activation then p.ordinal else n, 0, pubs)
+    else 0
+
+  bad_start: Bool = f.kind == "Start" && (
+    has_start(active_starts, f.activation)
+    || (f.caps.causality && f.cause != ""
+      && !is_some_and(waking_cause, \p -> p.topic == f.topic && !reused(boundary_starts, f, boundary(p.topic)))))
+  in_activation: Bool = f.activation != "" && f.kind != "Start" && f.kind != "Hidden"
+  bad_lifecycle: Bool = !has_start(active_starts, f.activation) || metadata_changed(active_starts, f)
+  bad_outcome_role: Bool = f.kind == "End" && f.outcome_role != "" && f.outcome_role != f.role
+  bad_emission_order: Bool = f.caps.causality && f.kind == "Event" && f.ordinal != last_ordinal + 1
+  conflicting_acquisition: Bool = (f.kind == "Read" || f.kind == "Write") && f.present && f.caps.identity
+    && std::list::any(my_acquired, \a ->
+      a.evidence.ref == f.ref && (a.evidence.value != f.value || (f.caps.writers && a.evidence.writer != f.writer)))
+  unacquired_slot: Bool = access_identity
+    && std::list::any(f.slots, \e -> !std::list::any(my_acquired, \a ->
+      a.evidence.key == e.key && a.evidence.ref == e.ref && a.evidence.value == e.value
+      && (!f.caps.writers || a.evidence.writer == e.writer)))
+}
+
+aux p9_counterexample: Bool = integrity_violation(
+  fact, starts_before, all_starts.before, publications.before, cause, has_access_identity)
+// A counterexample is evaluated even with partial capabilities; otherwise full capabilities are needed.
+out p9_status: Int = if p9_counterexample || has_full_caps then evaluated else unobservable
+// Visible lifecycle, causal, metadata, ordering, or acquired-evidence facts conflict.
+out p9_violation: Bool = p9_counterexample

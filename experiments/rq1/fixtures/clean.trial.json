@@ -1,0 +1,13 @@
+{
+  "epoch": "cf761c56861c",
+  "journal_clock": "python:time.time_ns",
+  "journal_file": "clean.jsonl",
+  "namespace": "jo-cf03480c1f7a",
+  "record_count": 559,
+  "scenario": {
+    "name": "clean",
+    "ticks": 20,
+    "transport": "local"
+  },
+  "sha256": "e2b5d8b3906503286c89d46aabe73759c64c883448106f735e4eed00a21277d3"
+}

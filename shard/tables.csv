@@ -1,0 +1,13 @@
+id,table,file,rows
+T01,Repository grounding,shard/worksheet.md,14
+T02,Bounded scenarios,shard/worksheet.md,10
+T03,Stable UML-style activity steps,shard/worksheet.md,12
+T04,Stable UML-style activity steps,shard/worksheet.md,12
+T05,Observable services,shard/worksheet.md,14
+T06,SHARD worksheet,shard/worksheet.md,13
+T07,Occurrence-specific applicability and exclusions,shard/worksheet.md,10
+T08,ManagedCondition population,shard/worksheet.md,3
+T09,ManagingLoopFault population,shard/worksheet.md,15
+T10,ManagingLoopFault population,shard/worksheet.md,5
+T11,Provisional service budgets,shard/worksheet.md,10
+T12,ClosedLoopFailure population,shard/worksheet.md,7

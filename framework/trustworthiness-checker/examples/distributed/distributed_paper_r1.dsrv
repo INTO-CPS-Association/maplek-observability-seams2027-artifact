@@ -1,0 +1,82 @@
+// Run with:
+// cargo run --profile dev-fast --features ros -- examples/distributed/distributed_paper_r1.dsrv --input-ros-file examples/distributed/distributed_paper_r1_map.json
+
+in R1Odom: Struct<pose: Struct<pose: Struct<position: Struct<x: Float, y: Float, ...>, ...>, ...>, ...>
+
+in ConveyorSystem: Int
+in StackerCrane: Int
+in VerticalLift: Int
+in HorizontalCarousel: Int
+
+out CS1Alert: Int
+out SC1Alert: Int
+out VL1Alert: Int
+out HC1Alert: Int
+
+// Axis-aligned bounding box (AABB) of RX and Machine Y
+out aabbR1C: Bool
+out aabbR1S: Bool
+out aabbR1V: Bool
+out aabbR1H: Bool
+
+// Robot positions
+aux R1Pose: Struct<x: Float, y: Float, ...>
+aux R1X: Float
+aux R1Y: Float
+
+// Machine static coords:
+aux CX: Float
+aux CY: Float
+aux SX: Float
+aux SY: Float
+aux VX: Float
+aux VY: Float
+aux HX: Float
+aux HY: Float
+
+// AABB constant
+aux D: Float
+
+aux CPred: Bool
+aux SPred: Bool
+aux VPred: Bool
+aux HPred: Bool
+
+// Extract the position of Robots from odometry data
+R1Pose = R1Odom.pose.pose.position
+R1X = R1Pose.x
+R1Y = R1Pose.y
+
+// Coordinates of machines (static)
+CX = 3.5
+CY = 3.0
+SX = 3.5
+SY = -6.0
+VX = -4.0
+VY = -6.0
+HX = -4.0
+HY = 3.0
+
+// Bounding box = 10 units wide = robot is maximum five units away from center
+D = 5.0 // Or 10.0 / 2.0
+
+// Probabilistic predicates for machine states:
+CPred = ConveyorSystem < 0
+SPred = StackerCrane < 0 && StackerCrane > 30
+VPred = VerticalLift > 100
+HPred = HorizontalCarousel == 0
+
+// AABB for circles. Esentially (with subst. values):
+// -1.5 <= x <= 8.5 && -2.0 <= y <= 8.0 for ConveyorSystem
+aabbR1C = abs(R1X - CX) <= D && abs(R1Y - CY) <= D 
+
+aabbR1S = abs(R1X - SX) <= D && abs(R1Y - SY) <= D 
+
+aabbR1V = abs(R1X - VX) <= D && abs(R1Y - VY) <= D 
+
+aabbR1H = abs(R1X - HX) <= D && abs(R1Y - HY) <= D 
+
+CS1Alert = if aabbR1C then if CPred then 1 else 0 else -1
+SC1Alert = if aabbR1S then if SPred then 1 else 0 else -1
+VL1Alert = if aabbR1V then if VPred then 1 else 0 else -1
+HC1Alert = if aabbR1H then if HPred then 1 else 0 else -1

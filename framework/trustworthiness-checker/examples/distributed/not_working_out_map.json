@@ -1,0 +1,134 @@
+{
+  "CS1Alert": [
+    "/CS1Alert",
+    "Int32"
+  ],
+  "SC1Alert": [
+    "/SC1Alert",
+    "Int32"
+  ],
+  "VL1Alert": [
+    "/VL1Alert",
+    "Int32"
+  ],
+  "HC1Alert": [
+    "/HC1Alert",
+    "Int32"
+  ],
+  "CS2Alert": [
+    "/CS2Alert",
+    "Int32"
+  ],
+  "SC2Alert": [
+    "/SC2Alert",
+    "Int32"
+  ],
+  "VL2Alert": [
+    "/VL2Alert",
+    "Int32"
+  ],
+  "HC2Alert": [
+    "/HC2Alert",
+    "Int32"
+  ],
+  "CS3Alert": [
+    "/CS3Alert",
+    "Int32"
+  ],
+  "SC3Alert": [
+    "/SC3Alert",
+    "Int32"
+  ],
+  "VL3Alert": [
+    "/VL3Alert",
+    "Int32"
+  ],
+  "HC3Alert": [
+    "/HC3Alert",
+    "Int32"
+  ],
+  "CS4Alert": [
+    "/CS4Alert",
+    "Int32"
+  ],
+  "SC4Alert": [
+    "/SC4Alert",
+    "Int32"
+  ],
+  "VL4Alert": [
+    "/VL4Alert",
+    "Int32"
+  ],
+  "HC4Alert": [
+    "/HC4Alert",
+    "Int32"
+  ],
+  "aabbR1C": [
+    "/aabbR1C",
+    "Bool"
+  ],
+  "aabbR2C": [
+    "/aabbR2C",
+    "Bool"
+  ],
+  "aabbR3C": [
+    "/aabbR3C",
+    "Bool"
+  ],
+  "aabbR4C": [
+    "/aabbR4C",
+    "Bool"
+  ],
+  "aabbR1S": [
+    "/aabbR1S",
+    "Bool"
+  ],
+  "aabbR2S": [
+    "/aabbR2S",
+    "Bool"
+  ],
+  "aabbR3S": [
+    "/aabbR3S",
+    "Bool"
+  ],
+  "aabbR4S": [
+    "/aabbR4S",
+    "Bool"
+  ],
+  "aabbR1V": [
+    "/aabbR1V",
+    "Bool"
+  ],
+  "aabbR2V": [
+    "/aabbR2V",
+    "Bool"
+  ],
+  "aabbR3V": [
+    "/aabbR3V",
+    "Bool"
+  ],
+  "aabbR4V": [
+    "/aabbR4V",
+    "Bool"
+  ],
+  "aabbR1H": [
+    "/aabbR1H",
+    "Bool"
+  ],
+  "aabbR2H": [
+    "/aabbR2H",
+    "Bool"
+  ],
+  "aabbR3H": [
+    "/aabbR3H",
+    "Bool"
+  ],
+  "aabbR4H": [
+    "/aabbR4H",
+    "Bool"
+  ],
+  "globalProp": [
+    "/globalProp",
+    "Bool"
+  ]
+}

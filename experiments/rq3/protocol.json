@@ -1,0 +1,48 @@
+{
+  "basis": "native-v2-plus-current-improvements",
+  "capture_limit": 4,
+  "denominator": {
+    "fault": 12270,
+    "source-rejection": 1659,
+    "valid-control": 5626
+  },
+  "execution_limit": 1,
+  "frozen_at": 1791868685.182762,
+  "inapplicable": {
+    "application_interleavings": "retained nested handoff/RMW API operators use LocalBus with memory or Redis store; asynchronous Redis delivery cannot execute a synchronous nested callback, so that transport/site combination is not applicable",
+    "disposition": "not expressible; excluded before denominator freeze",
+    "native_basis": "v2 external references",
+    "schema4_only_operators": [
+      "altered-inline-read-value",
+      "altered-inline-read-writer",
+      "conflicting-inline-publication-copy",
+      "global-journal-position-gap",
+      "global-journal-commit-position-equality"
+    ]
+  },
+  "origins": {
+    "api-execution": 258,
+    "application-execution": 13630,
+    "capture-defect": 5667
+  },
+  "seed": 0,
+  "sources": {
+    "heads": {
+      "producer": "0fb0c4a9cccfc5071c0ec276465064f4ff7cb682",
+      "study": "993eedf2d02e22e5ab9b266291545a1ced5ca44b"
+    }
+  },
+  "views": [
+    "F",
+    "-W",
+    "-C",
+    "-I",
+    "-W-I-C",
+    "-R",
+    "-steps",
+    "-W-I-C-R",
+    "-W-steps",
+    "-W-I-C-steps",
+    "-W-I"
+  ]
+}

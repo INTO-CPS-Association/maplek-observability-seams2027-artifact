@@ -1,0 +1,11 @@
+{
+  "sources": {
+    "journal": {
+      "kind": "rpio-observation-clock-file",
+      "variable": "journal_input",
+      "journal_clock": "classic-journal",
+      "files": ["experiments/rq2/fixtures/recovery-fault.jsonl"],
+      "clock_values": []
+    }
+  }
+}

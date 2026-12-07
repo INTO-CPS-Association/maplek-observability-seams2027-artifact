@@ -1,0 +1,66 @@
+id,service,guideword,assessment,catalogue_classes
+W-SV-01-O,SV-01,O,MF-01-U missing/partial admitted observation,MF-01-U
+W-SV-01-C,SV-01,C,MF-01-C extra observation,MF-01-C
+W-SV-01-E,SV-01,E,MF-02-OBS TC announce before frame available,MF-02-OBS
+W-SV-01-L,SV-01,L,MF-03-01 TB overdue; MF-02-OBS TC obsolete cycle,MF-02-OBS;MF-03-01
+W-SV-01-V,SV-01,V,MF-01-V wrong content; MF-02-OBS wrong cycle association,MF-01-V;MF-02-OBS
+W-SV-02-O,SV-02,O,MF-04-U absent computation/result,MF-04-U
+W-SV-02-C,SV-02,C,MF-04-C unsolicited/duplicate computation/result,MF-04-C
+W-SV-02-E,SV-02,E,MF-02-INF TC before correct frame/model ready,MF-02-INF
+W-SV-02-L,SV-02,L,MF-03-02 TB overdue; MF-02-INF TC obsolete result,MF-02-INF;MF-03-02
+W-SV-02-V,SV-02,V,MF-04-V wrong task/model/result; MF-02-INF wrong cycle association; honest invalid producer evidence is MC-02,MC-02-DOMAIN;MF-02-INF;MF-04-V
+W-SV-03-O,SV-03,O,MF-05-U no completion for completed detection,MF-05-U
+W-SV-03-C,SV-03,C,MF-05-C duplicate/unrequested completion,MF-05-C
+W-SV-03-E,SV-03,E,MF-05-T TC before result readable,MF-05-T
+W-SV-03-L,SV-03,L,MF-03-03 TB overdue; MF-05-T TC wrong-cycle completion,MF-03-03;MF-05-T
+W-SV-03-V,SV-03,V,"MF-05-T another request's completion; same association leaf, not a second value leaf",MF-05-T
+W-SV-04-O,SV-04,O,MF-06-U eligible episode not admitted,MF-06-U
+W-SV-04-C,SV-04,C,MF-06-C ineligible/overlapping episode,MF-06-C
+W-SV-04-E,SV-04,E,MF-06-T TC before evidence ready,MF-06-T
+W-SV-04-L,SV-04,L,MF-03-04 TB overdue; MF-06-T TC no-longer-current evidence,MF-03-04;MF-06-T
+W-SV-04-V,SV-04,V,MF-06-V incorrect eligibility computation; MF-06-T wrong triggering episode/evidence association,MF-06-T;MF-06-V
+W-SV-05-O,SV-05,O,MF-07-U missing required proposal,MF-07-U
+W-SV-05-C,SV-05,C,MF-07-C extra proposal outside live attempt,MF-07-C
+W-SV-05-E,SV-05,E,MF-02-PROP TC before admission/retry,MF-02-PROP
+W-SV-05-L,SV-05,L,MF-03-05 TB overdue; MF-02-PROP TC closed-episode proposal,MF-02-PROP;MF-03-05
+W-SV-05-V,SV-05,V,"MF-07-S incumbent/unapproved selection, or re-proposal identical to the rejected plan; MF-07-V selected candidate altered in transfer; MF-02-PROP wrong attempt",MF-02-PROP;MF-07-S;MF-07-V
+W-SV-06-O,SV-06,O,MF-08-U missing/partial evidence,MF-08-U
+W-SV-06-C,SV-06,C,MF-08-C duplicate/additional evidence,MF-08-C
+W-SV-06-E,SV-06,E,MF-08-T TC score before candidate/window fixed,MF-08-T
+W-SV-06-L,SV-06,L,MF-03-06 TB overdue; MF-08-T TC obsolete window,MF-03-06;MF-08-T
+W-SV-06-V,SV-06,V,MF-08-V wrong scoring model/aggregate/completeness; MF-08-T foreign candidate/window association,MF-08-T;MF-08-V
+W-SV-07-O,SV-07,O,MF-09-W justified authorization withheld,MF-09-W
+W-SV-07-C,SV-07,C,MF-09-U unsound permission,MF-09-U
+W-SV-07-E,SV-07,E,MF-09-U TC before assessment complete,MF-09-U
+W-SV-07-L,SV-07,L,MF-03-07 TB overdue; MF-09-U TC obsolete attempt authorized,MF-03-07;MF-09-U
+W-SV-07-V,SV-07,V,MF-09-U unjustified permission/wrong candidate; MF-09-W incorrect denial of justified permission,MF-09-W;MF-09-U
+W-SV-08-O,SV-08,O,MF-10-U justified retry not requested,MF-10-U
+W-SV-08-C,SV-08,C,MF-10-C spurious/duplicate/beyond-budget retry,MF-10-C
+W-SV-08-E,SV-08,E,MF-10-T TC before rejection established,MF-10-T
+W-SV-08-L,SV-08,L,MF-03-08 TB overdue; MF-10-T TC after termination,MF-03-08;MF-10-T
+W-SV-08-V,SV-08,V,MF-10-V incorrect retry disposition; MF-10-T wrong rejection association,MF-10-T;MF-10-V
+W-SV-09-O,SV-09,O,MF-11-U authorized effect absent,MF-11-U
+W-SV-09-C,SV-09,C,MF-11-C repeated/unauthorized effect,MF-11-C
+W-SV-09-E,SV-09,E,MF-11-T TC before permission,MF-11-T
+W-SV-09-L,SV-09,L,MF-03-09 TB overdue; MF-11-T TC superseded attempt,MF-03-09;MF-11-T
+W-SV-09-V,SV-09,V,MF-11-V wrong model applied or observed,MF-11-V
+W-SV-10-O,SV-10,O,MF-12-U missing terminal announcement,MF-12-U
+W-SV-10-C,SV-10,C,MF-12-C duplicate/conflicting announcements,MF-12-C
+W-SV-10-E,SV-10,E,MF-12-T TC success before effect/state commit,MF-12-T
+W-SV-10-L,SV-10,L,MF-03-10 TB overdue; MF-12-T TC obsolete episode,MF-03-10;MF-12-T
+W-SV-10-V,SV-10,V,MF-12-V false outcome/reason; MF-12-T wrong episode,MF-12-T;MF-12-V
+W-KSV-01-O,KSV-01,O,MF-13-U missing evidence write/reset,MF-13-U
+W-KSV-01-C,KSV-01,C,MF-13-C duplicate entry/extra frame,MF-13-C
+W-KSV-01-E,KSV-01,E,MF-13-T TC premature reset,MF-13-T
+W-KSV-01-L,KSV-01,L,N/A: no independent storage deadline; consuming transfer TB or stale-read TC,
+W-KSV-01-V,KSV-01,V,MF-13-V wrong aggregate/content; MF-13-T misaligned cycle/model/window,MF-13-T;MF-13-V
+W-KSV-02-O,KSV-02,O,MF-14-U missing lifecycle write/reset,MF-14-U
+W-KSV-02-C,KSV-02,C,MF-14-C extra attempt/counter update,MF-14-C
+W-KSV-02-E,KSV-02,E,MF-14-T TC premature reset/closure,MF-14-T
+W-KSV-02-L,KSV-02,L,N/A: no independent persistence deadline; consuming-service timing owns delay,
+W-KSV-02-V,KSV-02,V,MF-14-V wrong flag/counter; MF-14-T wrong identity/candidate/result association,MF-14-T;MF-14-V
+W-KSV-03-O,KSV-03,O,MF-15-U missing deployed state/command/acknowledgement,MF-15-U
+W-KSV-03-C,KSV-03,C,MF-15-C extra acknowledged command state,MF-15-C
+W-KSV-03-E,KSV-03,E,MF-15-T TC committed action before effect,MF-15-T
+W-KSV-03-L,KSV-03,L,N/A: no independent persistence deadline; subsequent stale use is TC at consumer,
+W-KSV-03-V,KSV-03,V,MF-15-V retained model/acknowledgement differs from observed effect; MF-15-T wrong acknowledged attempt,MF-15-T;MF-15-V

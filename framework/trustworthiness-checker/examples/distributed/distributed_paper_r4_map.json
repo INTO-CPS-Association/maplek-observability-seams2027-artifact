@@ -1,0 +1,22 @@
+{
+  "R4Odom": [
+    "/tb4/odomThrot",
+    "Odom"
+  ],
+  "ConveyorSystem": [
+    "/ConveyorSystem",
+    "Int32"
+  ],
+  "StackerCrane": [
+    "/StackerCrane",
+    "Int32"
+  ],
+  "VerticalLift": [
+    "/VerticalLift",
+    "Int32"
+  ],
+  "HorizontalCarousel": [
+    "/HorizontalCarousel",
+    "Int32"
+  ]
+}

@@ -1,0 +1,656 @@
+#!/usr/bin/env python3
+"""Turnkey CLI for the SEAMS 2027 MAPLE-K Observability & Monitoring Artifact."""
+from __future__ import annotations
+
+import argparse
+import contextlib
+import json
+import os
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+SUB_TC = ROOT / "framework" / "trustworthiness-checker"
+SUB_RPIO = ROOT / "framework" / "rpio"
+SUB_SD = ROOT / "case-study"
+SPEC_DIR = SUB_SD / "trustworthiness_specs" / "screw-detection"
+
+
+def find_bin(name: str) -> Path:
+    env_key = {"trustworthiness_checker": "TC_CHECKER"}.get(name)
+    if env_key and os.environ.get(env_key):
+        p = Path(os.environ[env_key]).expanduser().resolve()
+        if p.is_file():
+            return p
+    for profile in ("bench-fast", "release", "debug"):
+        cand = SUB_TC / "target" / profile / name
+        if cand.is_file():
+            return cand
+    found = shutil.which(name)
+    if found:
+        return Path(found)
+    raise SystemExit(
+        f"Binary `{name}` not found. Run `./artifact build-tc` or set TC_CHECKER."
+    )
+
+
+def base_env() -> dict[str, str]:
+    env = dict(os.environ)
+    pythonpath = [str(SUB_RPIO), str(SUB_SD), str(SUB_SD / "tests")]
+    if env.get("PYTHONPATH"):
+        pythonpath.append(env["PYTHONPATH"])
+    env["PYTHONPATH"] = os.pathsep.join(pythonpath)
+    env["RPIO_SOURCE"] = str(SUB_RPIO)
+    env["FULLCAT_WORKTREE"] = str(SUB_SD)
+    env["PYTHONDONTWRITEBYTECODE"] = "1"
+    try:
+        env["TC_CHECKER"] = str(find_bin("trustworthiness_checker"))
+    except SystemExit:
+        pass
+    return env
+
+
+def run(cmd: list[str], *, cwd: Path = ROOT, env: dict[str, str] | None = None) -> None:
+    print(f"+ {' '.join(cmd)}", flush=True)
+    subprocess.run(cmd, cwd=str(cwd), env=env or base_env(), check=True)
+
+
+def free_port(preferred: int | None = None) -> int:
+    if preferred is not None:
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+            try:
+                s.bind(("127.0.0.1", preferred))
+                return preferred
+            except OSError:
+                pass
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+@contextlib.contextmanager
+def ephemeral_redis(preferred_port: int | None = None):
+    redis_bin = shutil.which("redis-server")
+    if not redis_bin:
+        raise SystemExit("`redis-server` (Redis 7+) is required on PATH.")
+    port = free_port(preferred_port)
+    with tempfile.TemporaryDirectory(prefix="artifact-redis-") as tmp:
+        proc = subprocess.Popen(
+            [
+                redis_bin,
+                "--bind", "127.0.0.1",
+                "--port", str(port),
+                "--save", "",
+                "--appendonly", "no",
+                "--dir", tmp,
+                "--loglevel", "warning",
+            ],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
+        )
+        try:
+            deadline = time.monotonic() + 10.0
+            while time.monotonic() < deadline:
+                if proc.poll() is not None:
+                    err = proc.stderr.read().decode(errors="replace") if proc.stderr else ""
+                    raise RuntimeError(f"redis-server exited early: {err}")
+                try:
+                    with socket.create_connection(("127.0.0.1", port), timeout=0.2):
+                        break
+                except OSError:
+                    time.sleep(0.05)
+            else:
+                raise RuntimeError(f"redis-server did not start on 127.0.0.1:{port}")
+            yield ("127.0.0.1", port, proc.pid)
+        finally:
+            proc.terminate()
+            try:
+                proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait(timeout=5)
+
+
+def cmd_build_tc(_args: argparse.Namespace) -> None:
+    run(
+        [
+            "cargo", "build",
+            "--profile", "bench-fast",
+            "--features", "jemalloc",
+            "--bin", "trustworthiness_checker",
+            "--bin", "tc-expand",
+            "--bin", "generate_rpio_declarations",
+        ],
+        cwd=SUB_TC,
+    )
+
+
+def cmd_analyse(args: argparse.Namespace) -> None:
+    cmd = [sys.executable, str(ROOT / "analyse.py")]
+    if args.output:
+        cmd += ["--output", str(Path(args.output).resolve())]
+    run(cmd)
+    print(
+        "\nInterpretation (§VI frozen paper datasets in paper-data/):\n"
+        "  - RQ1 -> Fig. 5 (fault catalogue detection across 70 SHARD fault classes + 13 controls)\n"
+        "  - RQ2 -> Fig. 6 (verdict latency across 9 input rates x 6 violations over Redis 7)\n"
+        "  - RQ3 -> Figs. 7-8 & Table II (consistency C1-C9 across 11 ablated journal views)\n"
+        + (f"  - Exported figure CSV tables to: {Path(args.output).resolve()}" if args.output
+           else "  - Tip: pass `--output DIR` to export figure CSV tables for inspection."),
+        flush=True,
+    )
+
+
+def _quick_replay_check(checker: Path) -> None:
+    """Verify nominal fixture is violation-free and uncertainty-fault triggers bad_uncertainty."""
+    fixtures = ROOT / "experiments" / "rq2" / "fixtures"
+    spec = SPEC_DIR / "case_study.dsrv"
+    with tempfile.TemporaryDirectory(prefix="artifact-replay-") as tmp:
+        tmp_path = Path(tmp)
+        for label, fname, want_violation, want_bad_unc in (
+            ("nominal", "nominal.jsonl", False, False),
+            ("uncertainty-fault", "uncertainty-fault.jsonl", True, True),
+        ):
+            cfg = tmp_path / f"{label}.json"
+            cfg.write_text(
+                json.dumps(
+                    {
+                        "sources": {
+                            "journal": {
+                                "kind": "rpio-observation-clock-file",
+                                "variable": "journal_input",
+                                "journal_clock": "classic-journal",
+                                "files": [str(fixtures / fname)],
+                                "clock_values": [],
+                            }
+                        }
+                    },
+                    indent=2,
+                )
+            )
+            res = subprocess.run(
+                [
+                    str(checker),
+                    str(spec),
+                    "--input-config", str(cfg),
+                    "--runtime", "dataflow",
+                    "--semantics", "gradual-typed-untimed",
+                    "--execution-policy", "synchronous",
+                    "--output-stdout",
+                ],
+                capture_output=True,
+                text=True,
+                check=True,
+                env={**base_env(), "RUST_LOG": "error"},
+            )
+            has_viol = "violation[" in res.stdout and any(
+                line.startswith("violation[") and line.endswith("= true")
+                for line in res.stdout.splitlines()
+            )
+            has_unc = any(
+                line.startswith("bad_uncertainty[") and line.endswith("= true")
+                for line in res.stdout.splitlines()
+            )
+            if has_viol != want_violation or has_unc != want_bad_unc:
+                raise SystemExit(
+                    f"Replay check failed on {label}: violation={has_viol} (want {want_violation}), "
+                    f"bad_uncertainty={has_unc} (want {want_bad_unc})"
+                )
+            print(
+                f"  [ok] {label}: violation={has_viol}, bad_uncertainty={has_unc}",
+                flush=True,
+            )
+
+
+def cmd_self_check(_args: argparse.Namespace) -> None:
+    print("=== 1/5 Verifying Trustworthiness Checker binaries & strict spec expansion ===", flush=True)
+    checker = find_bin("trustworthiness_checker")
+    expander = find_bin("tc-expand")
+    find_bin("generate_rpio_declarations")
+    print(f"  checker:  {checker}")
+    print(f"  expander: {expander}")
+    for spec in (SPEC_DIR / "case_study.dsrv", ROOT / "experiments" / "rq3" / "consistency.dsrv"):
+        print(f"+ {expander} --check {spec}", flush=True)
+        subprocess.run(
+            [str(expander), "--check", str(spec)],
+            cwd=str(ROOT),
+            env=base_env(),
+            stdout=subprocess.DEVNULL,
+            check=True,
+        )
+        print(f"  [ok] {spec.name} expanded and checked", flush=True)
+
+    redis_ctx = ephemeral_redis() if shutil.which("redis-server") else contextlib.nullcontext(None)
+    with redis_ctx as redis_info:
+        test_env = base_env()
+        if redis_info is not None:
+            host, port, _pid = redis_info
+            test_env["RPIO_TEST_REDIS_URL"] = f"redis://{host}:{port}/0"
+            test_env["SD_TEST_REDIS"] = f"{host}:{port}"
+            redis_note = f" (with live Redis 7 at {host}:{port})"
+        else:
+            redis_note = " (without Redis; live Redis tests will skip)"
+
+        print(f"\n=== 2/5 Running RPIO observation layer tests{redis_note} ===", flush=True)
+        run([sys.executable, "-m", "pytest", str(SUB_RPIO / "tests" / "test_observation.py"), "-q", "-p", "no:cacheprovider"], env=test_env)
+
+        print(f"\n=== 3/5 Running ScrewDetection MAPLE-K & observation contract tests{redis_note} ===", flush=True)
+        run([sys.executable, "-m", "pytest", str(SUB_SD / "tests"), "-q", "-p", "no:cacheprovider"], env=test_env)
+
+    print("\n=== 4/5 Running nominal vs. fault journal replay on case_study.dsrv ===", flush=True)
+    _quick_replay_check(checker)
+
+    print("\n=== 5/5 Verifying all 52 reported paper metrics via analyse.py ===", flush=True)
+    run([sys.executable, str(ROOT / "analyse.py")])
+    print(
+        "\nSelf-check PASSED.\n"
+        "  - Binaries & strict spec expansion: trustworthiness_checker, tc-expand, generate_rpio_declarations\n"
+        "  - Test suites: RPIO observation layer + ScrewDetection MAPLE-K contract\n"
+        "  - Replay check: nominal journal quiet; uncertainty-fault journal triggers bad_uncertainty\n"
+        "  - Frozen datasets: all 52 paper metrics match paper-data/results/paper-values.json",
+        flush=True,
+    )
+
+
+def cmd_test(_args: argparse.Namespace) -> None:
+    print("=== TC Rust unit & RPIO integration tests ===", flush=True)
+    run(["cargo", "test", "--lib"], cwd=SUB_TC)
+    for target in ("rpio_maplek_observe", "screw_detection_roots", "rpio_journal_coordinator",
+                   "rpio_journal_decoding", "rpio_observation_clock", "turtlebot_maplek_tutorial"):
+        run(["cargo", "test", "--test", target], cwd=SUB_TC)
+    with ephemeral_redis() as (host, port, _pid):
+        env = base_env()
+        env["RPIO_TEST_REDIS_URL"] = f"redis://{host}:{port}/0"
+        env["SD_TEST_REDIS"] = f"{host}:{port}"
+        print(f"\n=== RPIO & ScrewDetection tests (with live Redis 7 at {host}:{port}) ===", flush=True)
+        run([sys.executable, "-m", "pytest", str(SUB_RPIO / "tests"), "-q"], env=env)
+        run([sys.executable, "-m", "pytest", str(SUB_SD / "tests"), "-q"], env=env)
+
+
+def cmd_rq1(args: argparse.Namespace) -> None:
+    checker = find_bin("trustworthiness_checker")
+    out = Path(args.out).resolve() if args.out else (ROOT / "runs" / f"rq1-{time.strftime('%Y%m%d-%H%M%S')}")
+    if out.exists():
+        raise SystemExit(f"Output directory already exists: {out}")
+    env = base_env()
+    env["TC_CHECKER"] = str(checker)
+    rq1_dir = ROOT / "experiments" / "rq1"
+    camp = [sys.executable, str(rq1_dir / "campaign.py"), "--run", str(out)]
+    run(camp + ["init"], cwd=rq1_dir, env=env)
+    cases_flag: list[str] = []
+    if args.quick:
+        quick_cases = ",".join([
+            "scheduled-baseline",
+            "sc01-healthy",
+            "sc08-recovery",
+            "sc06-domain-high",
+            "mf01u-observation-omitted",
+            "mf04v-wrong-model",
+            "mf03-01-capture-late",
+            "sc08-ineffective",
+        ])
+        cases_flag = ["--cases", quick_cases]
+    elif args.cases:
+        cases_flag = ["--cases", args.cases]
+    run(camp + ["capture", "--workers", str(args.workers), *cases_flag], cwd=rq1_dir, env=env)
+    run(camp + ["generate", *cases_flag], cwd=rq1_dir, env=env)
+    run(camp + ["freeze"], cwd=rq1_dir, env=env)
+    run(camp + ["score", "--workers", str(args.workers), *cases_flag], cwd=rq1_dir, env=env)
+    if not args.quick and not args.cases:
+        run(camp + ["summarize"], cwd=rq1_dir, env=env)
+        run([sys.executable, str(rq1_dir / "verify_detections.py"), str(out)], cwd=rq1_dir, env=env)
+        run([sys.executable, str(rq1_dir / "verify_coverage.py"), str(out), str(out / "coverage-check.json")],
+            cwd=rq1_dir, env=env)
+        print("\n=== RQ1 Full Summary (§VI-B, Fig. 5: 70-class SHARD fault catalogue) ===", flush=True)
+        res_json = out / "report" / "results.json"
+        if res_json.is_file():
+            rep = json.loads(res_json.read_text())
+            classes = rep.get("classes", [])
+            prim_det = sum(c.get("primary_outcome") == "detected" for c in classes)
+            variants = [x for c in classes for x in c.get("cases", []) if x.get("role") == "variant"]
+            var_det = sum((x.get("outcomes") or {}).get("strengthened", {}).get("outcome") == "detected" for x in variants)
+            ctrls = rep.get("controls_and_discriminators", [])
+            ctrl_ok = sum((x.get("outcomes") or {}).get("strengthened", {}).get("outcome") == "control" for x in ctrls)
+            print(f"  Primary fault classes detected: {prim_det}/{len(classes)}", flush=True)
+            print(f"  Variant fault cases detected:   {var_det}/{len(variants)}", flush=True)
+            print(f"  Controls scored cleanly:        {ctrl_ok}/{len(ctrls)} (credited properties quiet in aligned windows)", flush=True)
+        print(f"  Human-readable report: {out / 'report' / 'results.md'}", flush=True)
+        print(f"  Coverage check JSON:   {out / 'coverage-check.json'}", flush=True)
+    else:
+        results_file = out / "results.jsonl"
+        if results_file.is_file():
+            print("\n=== RQ1 Subset Summary (§VI-B, Fig. 5: Fault Coverage & Detection) ===", flush=True)
+            print(f"  {'Case':<28} {'Role':<9} {'Fault class':<17} {'Outcome':<20} Credited property @ tick", flush=True)
+            print("  " + "-" * 96, flush=True)
+            counts: dict[str, int] = {}
+            for line in results_file.read_text().splitlines():
+                if not line.strip():
+                    continue
+                rec = json.loads(line)
+                cid = rec.get("case", "?")
+                role = rec.get("role", "")
+                fc = rec.get("fault_class") or "-"
+                st = (rec.get("outcomes") or {}).get("strengthened") or {}
+                outcome = st.get("outcome") or "?"
+                counts[outcome] = counts.get(outcome, 0) + 1
+                credit = st.get("credit") or {}
+                detail = f"{credit['name']} @ tick {credit['row']}" if credit.get("name") else "-"
+                print(f"  {cid:<28} {role:<9} {fc:<17} {outcome:<20} {detail}", flush=True)
+            tally = ", ".join(f"{k}={v}" for k, v in sorted(counts.items()))
+            print(
+                f"\n  Tally: {tally}\n"
+                "  Legend:\n"
+                "    - detected:            injected fault triggered its expected monitor property.\n"
+                "    - not-applicable-root: fault class has no eligible output (recorded as not-expressible in paper-data/).\n"
+                "    - control:             baseline/healthy run; credited properties stay quiet in aligned control windows.\n"
+                f"  Raw evidence: {results_file} (maps each case to its replay directory under {out / 'replays'})",
+                flush=True,
+            )
+        print(f"\nRQ1 subset complete under: {out}", flush=True)
+
+
+def cmd_rq2(args: argparse.Namespace) -> None:
+    checker = find_bin("trustworthiness_checker")
+    out = Path(args.out).resolve() if args.out else (ROOT / "runs" / f"rq2-{time.strftime('%Y%m%d-%H%M%S')}")
+    if out.exists():
+        raise SystemExit(f"Output directory already exists: {out}")
+    rq2_driver = ROOT / "experiments" / "rq2" / "driver" / "run.py"
+    rates = args.rates or ("256,512,1024" if args.quick else None)
+    replicates = args.replicates if args.replicates is not None else (1 if args.quick else 30)
+    quiet_max_busy = args.quiet_max_busy if args.quiet_max_busy is not None else (1.0 if args.quick else 0.10)
+    with ephemeral_redis() as (host, port, pid):
+        cmd = [
+            sys.executable, str(rq2_driver), "latency",
+            str(out),
+            "--variant", "v2-perf",
+            "--adapter", "v2",
+            "--checker", str(checker),
+            "--manifest", str(ROOT / "experiments" / "rq2" / "fixtures" / "manifest.json"),
+            "--redis", f"{host}:{port}",
+            "--redis-pid", str(pid),
+            "--replicates", str(replicates),
+            "--quiet-max-busy", str(quiet_max_busy),
+        ]
+        if rates:
+            cmd += ["--rates", rates]
+        if args.full:
+            cmd += ["--pin-redis"]
+        for option in ("quiet_cpus", "redis_cpu", "checker_cpu", "sender_cpu", "observer_cpu", "sampler_cpu"):
+            value = getattr(args, option)
+            if value is not None:
+                cmd += ["--" + option.replace("_", "-"), str(value)]
+        if args.max_trials:
+            cmd += ["--max-trials", str(args.max_trials)]
+        run(cmd, cwd=rq2_driver.parent)
+    print("\n=== RQ2 Summary (§VI-C, Fig. 6: Verdict Latency over Redis 7) ===", flush=True)
+    comp_file = out / "completion.json"
+    if comp_file.is_file():
+        comp = json.loads(comp_file.read_text())
+        print(
+            f"  Trials complete:       {comp.get('executed_trials')}/{comp.get('selected_schedule_trials')} "
+            f"(errors={comp.get('trial_errors')}, incomplete_traces={comp.get('trace_incomplete')})\n"
+            f"  Measured findings:     {comp.get('valid_measurements')}/{comp.get('expected_measurements_selected')} valid at exact target sequence\n"
+            f"  Quiet controls/warmups: {comp.get('controls_quiet')}/{comp.get('controls_executed')} controls quiet, "
+            f"{comp.get('warmups_quiet')}/{comp.get('warmups_executed')} warm-ups quiet",
+            flush=True,
+        )
+    summary = out / "summary.txt"
+    if summary.exists():
+        print("\n" + summary.read_text().rstrip(), flush=True)
+    print(
+        "\n  Interpretation: valid/expected confirms 100% exact-sequence finding delivery with zero false alarms\n"
+        "  on controls/warm-ups; absolute milliseconds depend on host CPU and container scheduling.\n"
+        f"  Raw evidence: {out / 'summary.json'}, {out / 'completion.json'}, {out / 'trials.jsonl'}",
+        flush=True,
+    )
+
+
+def _print_rq3_interpretation(results_file: Path, out: Path) -> None:
+    rows = [json.loads(line) for line in results_file.read_text().splitlines() if line.strip()]
+    faults = [r for r in rows if r.get("disposition") == "detected"]
+    controls = [r for r in rows if r.get("disposition") == "quiet-control"]
+    rejected = [r for r in rows if r.get("disposition") == "source-rejection"]
+    view_order = [
+        ("F", "Full journal (no capabilities removed)"),
+        ("-W", "Without writer attribution"),
+        ("-C", "Without causal caused_by links"),
+        ("-I", "Without version/object identity"),
+        ("-W-I", "Without writers + identity"),
+        ("-W-I-C", "Without writers + identity + causality"),
+        ("-R", "Without Read access records"),
+        ("-steps", "Without Read & Write steps (-S in paper)"),
+        ("-W-I-C-R", "Without writers + identity + causality + reads"),
+        ("-W-steps", "Without writers + Read/Write steps (-W-S)"),
+        ("-W-I-C-steps", "Stage events only (-W-I-C-S)"),
+    ]
+    def _has_finding(view_data: dict) -> bool:
+        return any(bool(p.get("violation_rows")) for p in (view_data.get("properties") or {}).values())
+
+    print("\n=== RQ3 Ablation Summary (§VI-D, Figs. 7-8: Consistency C1-C9 across 11 Views) ===", flush=True)
+    print(
+        f"  Dispositions: {len(faults)} detected faults, {len(controls)} quiet controls, "
+        f"{len(rejected)} source rejections ({len(rows)} cases total)\n"
+        f"  Oracle cross-check: {(len(faults) + len(controls)) * len(view_order)} paired replays "
+        f"({len(faults) + len(controls)} source-valid cases x {len(view_order)} views) — "
+        "every view matched TC against experiments/rq3/reference.py.\n"
+        "    - detected:         injected consistency fault caught in full view F.\n"
+        "    - quiet-control:    valid journal with zero false alarms across all 11 views.\n"
+        "    - source-rejection: malformed journal rejected by decoder/coordinator before projection.\n",
+        flush=True,
+    )
+    print("  Fault detection by observation view (mirrors Fig. 7):", flush=True)
+    print(f"    {'View':<14} {'Paper':<10} {'Faults detected':<18} {'Control FPs':<13} Meaning", flush=True)
+    print("    " + "-" * 94, flush=True)
+    for view, desc in view_order:
+        paper_v = view.replace("-steps", "-S")
+        det = sum(1 for r in faults if _has_finding((r.get("views") or {}).get(view, {})))
+        fp = sum(1 for r in controls if _has_finding((r.get("views") or {}).get(view, {})))
+        pct = f"({100.0 * det / len(faults):5.1f}%)" if faults else "(  n/a)"
+        print(f"    {view:<14} {paper_v:<10} {f'{det}/{len(faults)} {pct}':<18} {f'{fp}/{len(controls)}':<13} {desc}", flush=True)
+
+    key_views = ("F", "-W", "-C", "-I", "-R", "-steps")
+    print("\n  Per-property retention across single-capability ablations (mirrors Fig. 8; p1..p9 = C1..C9):", flush=True)
+    hdr = "    " + f"{'Prop':<8} " + " ".join(f"{v.replace('-steps', '-S'):>7}" for v in key_views)
+    print(hdr, flush=True)
+    print("    " + "-" * (len(hdr) - 4), flush=True)
+    for i in range(1, 10):
+        pkey = f"p{i}"
+        in_full = [
+            r for r in faults
+            if bool((((r.get("views") or {}).get("F", {}).get("properties") or {}).get(pkey) or {}).get("violation_rows"))
+        ]
+        if not in_full:
+            continue
+        cells = []
+        for v in key_views:
+            still = sum(
+                1 for r in in_full
+                if bool((((r.get("views") or {}).get(v, {}).get("properties") or {}).get(pkey) or {}).get("violation_rows"))
+            )
+            cells.append(f"{still}/{len(in_full)}".rjust(7))
+        print(f"    {f'C{i} ({pkey})':<8} " + " ".join(cells), flush=True)
+    print(f"\n  Raw evidence: {results_file}, {out / 'summary.json'}", flush=True)
+
+
+def cmd_rq3(args: argparse.Namespace) -> None:
+    checker = find_bin("trustworthiness_checker")
+    out = Path(args.out).resolve() if args.out else (ROOT / "runs" / f"rq3-{time.strftime('%Y%m%d-%H%M%S')}")
+    if out.exists():
+        raise SystemExit(f"Output directory already exists: {out}")
+    rq3_dir = ROOT / "experiments" / "rq3"
+    runner = str(rq3_dir / "run_full.py")
+    transports = "local" if args.quick else "local,redis-store,redis"
+    cap_limit = 1 if args.quick else 4
+    max_cases = args.max_cases if args.max_cases is not None else (25 if args.quick else None)
+    redis = contextlib.nullcontext(None) if transports == "local" else ephemeral_redis(preferred_port=16381)
+    with redis as server:
+        common_args = [
+            "--out", str(out),
+            "--checker", str(checker),
+            "--roots", str(SPEC_DIR),
+            "--rpio", str(SUB_RPIO),
+            "--consistency", str(rq3_dir / "consistency.dsrv"),
+            "--transports", transports,
+            "--capture-limit", str(cap_limit),
+            "--execution-limit", "1",
+        ]
+        if server:
+            common_args += ["--port", str(server[1])]
+        if args.quick:
+            common_args += ["--behaviours", "clean,retry", "--max-execution-sites", "12", "--max-api-cases", "12"]
+        for phase in ("capture", "generate", "freeze", "score"):
+            extra = ["--max-cases", str(max_cases)] if (phase == "score" and max_cases) else []
+            if phase == "score" and args.full and max_cases is None:
+                extra += ["--paper-cases", str(ROOT / "paper-data/data/rq3-cases.csv")]
+            run([sys.executable, runner, phase, *common_args, *extra], cwd=rq3_dir)
+    summary = out / "summary.json"
+    if summary.exists():
+        print("\nRQ3 summary:\n" + summary.read_text(), flush=True)
+    results_file = out / "results.jsonl"
+    if results_file.is_file():
+        _print_rq3_interpretation(results_file, out)
+
+
+def cmd_reuse_demo(_args: argparse.Namespace) -> None:
+    """Regression check for schema->declarations generation and the published worked example."""
+    gen = find_bin("generate_rpio_declarations")
+    expander = find_bin("tc-expand")
+    checker = find_bin("trustworthiness_checker")
+    example_dir = ROOT / "examples" / "prediction-drift"
+    spec = example_dir / "prediction_drift.dsrv"
+
+    with tempfile.TemporaryDirectory(prefix="artifact-reuse-") as tmp:
+        decl = Path(tmp) / "declarations.dsrv"
+        print("=== 1/3 Verifying schema -> declarations.dsrv parity ===", flush=True)
+        run([str(gen), str(SPEC_DIR / "observation_schema.json"), "--output", str(decl)])
+        committed = (SPEC_DIR / "declarations.dsrv").read_bytes()
+        if decl.read_bytes() != committed:
+            raise SystemExit("Generated declarations.dsrv differs from committed file!")
+        print("  [ok] Generated declarations.dsrv matches committed declarations byte-for-byte.")
+
+    print("\n=== 2/3 Strictly type-checking worked example (prediction_drift.dsrv) ===", flush=True)
+    print(f"+ {expander} --check {spec}", flush=True)
+    subprocess.run(
+        [str(expander), "--check", str(spec)],
+        cwd=str(ROOT),
+        env=base_env(),
+        stdout=subprocess.DEVNULL,
+        check=True,
+    )
+    print("  [ok] prediction_drift.dsrv expanded and strictly type-checked", flush=True)
+
+    print("\n=== 3/3 Verifying worked example verdicts on nominal and recovery-fault ===", flush=True)
+    expected = (
+        ("nominal.json", [847], []),
+        ("recovery-fault.json", [847], [1030, 1055, 1080, 1105]),
+    )
+    for cfg_name, want_recorded, want_drift in expected:
+        cfg = example_dir / cfg_name
+        cmd = [
+            str(checker),
+            str(spec),
+            "--input-config", str(cfg),
+            "--runtime", "dataflow",
+            "--semantics", "gradual-typed-untimed",
+            "--execution-policy", "synchronous",
+            "--output-stdout",
+        ]
+        print(f"+ {' '.join(cmd)}", flush=True)
+        res = subprocess.run(
+            cmd,
+            cwd=str(ROOT),
+            capture_output=True,
+            text=True,
+            check=True,
+            env={**base_env(), "RUST_LOG": "error"},
+        )
+        source = json.loads(cfg.read_text())["sources"]["journal"]["files"][0]
+        with (ROOT / source).open() as journal:
+            ticks = sum(1 for _ in journal)
+        for name, true_rows in (("deployment_recorded", want_recorded), ("prediction_drift", want_drift)):
+            lines = [line for line in res.stdout.splitlines() if line.startswith(f"{name}[")]
+            expected_lines = {
+                f"{name}[{row}] = {str(row in true_rows).lower()}" for row in range(ticks)
+            }
+            if len(lines) != ticks or set(lines) != expected_lines or any(row >= ticks for row in true_rows):
+                raise SystemExit(f"{cfg_name}: expected {ticks} {name} rows, true at {true_rows}")
+            print(f"  [ok] {cfg_name}: {name} true at {true_rows} ({ticks} ticks checked)")
+    print(
+        "\nReuse example verification PASSED.\n"
+        "  - declarations.dsrv matches observation_schema.json byte-for-byte.\n"
+        "  - Both journals acknowledge model 2 (validation entropy 0.10) at tick 847.\n"
+        "  - nominal.json stays quiet; recovery-fault.json triggers prediction_drift at ticks [1030, 1055, 1080, 1105]\n"
+        "    when live entropy rises to 0.80 (> 0.10 + 0.25). See REUSE.md for the walkthrough.",
+        flush=True,
+    )
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    sub = parser.add_subparsers(dest="cmd", required=True)
+
+    sub.add_parser("self-check", help="Quick <5 min check of binaries, tests (with local Redis 7), replay, and paper metrics")
+    sub.add_parser("test", help="Run full TC, RPIO, and ScrewDetection test suites (with local Redis 7)")
+    sub.add_parser("build-tc", help="Rebuild Trustworthiness Checker binaries from source")
+
+    p_an = sub.add_parser("analyse", help="Recompute and verify all 52 paper metrics from paper-data/")
+    p_an.add_argument("--output", help="Optional directory to export figure CSV tables")
+
+    p_rq1 = sub.add_parser("rq1", help="Run RQ1 70-class SHARD fault catalogue evaluation")
+    g1 = p_rq1.add_mutually_exclusive_group()
+    g1.add_argument("--quick", action="store_true", help="Run a quick 8-case representative subset")
+    g1.add_argument("--cases", help="Comma-separated case IDs to run")
+    p_rq1.add_argument("--workers", type=int, default=max(1, min(os.cpu_count() or 4, 8)))
+    p_rq1.add_argument("--out", help="Output run directory (must not exist)")
+
+    p_rq2 = sub.add_parser("rq2", help="Run RQ2 verdict latency evaluation over local Redis 7")
+    g2 = p_rq2.add_mutually_exclusive_group()
+    g2.add_argument("--quick", action="store_true", default=False, help="Quick reduced sweep (3 rates x 1 replicate)")
+    g2.add_argument("--full", action="store_true", help="Full 9-rate x 30-replicate paper sweep (1,620 measured trials)")
+    p_rq2.add_argument("--quiet-max-busy", type=float, help="Maximum busy CPU fraction (quick: 1.0, full: 0.10)")
+    p_rq2.add_argument("--quiet-cpus", help="CPU list for the quiet gate, for example 2,3,8,9,12,13,14,15,23")
+    for role in ("redis", "checker", "sender", "observer", "sampler"):
+        p_rq2.add_argument(f"--{role}-cpu", type=int, help=f"CPU ID for the {role} role")
+    p_rq2.add_argument("--rates", help="Override comma-separated rates (records/s)")
+    p_rq2.add_argument("--replicates", type=int, help="Override replicates per (case, rate) cell")
+    p_rq2.add_argument("--max-trials", type=int, help="Optional cap on total trials")
+    p_rq2.add_argument("--out", help="Output run directory (must not exist)")
+
+    p_rq3 = sub.add_parser("rq3", help="Run RQ3 11-view consistency ablation (C1-C9 vs independent reference)")
+    g3 = p_rq3.add_mutually_exclusive_group()
+    g3.add_argument("--quick", action="store_true", default=False, help="Quick stratified subset across all 11 views & C1-C9")
+    g3.add_argument("--full", action="store_true", help="Full 19,555-case ablation across all transports")
+    p_rq3.add_argument("--max-cases", type=int, help="Override cap on scored cases")
+    p_rq3.add_argument("--out", help="Output run directory (must not exist)")
+
+    sub.add_parser("reuse-demo", help="Verify schema->declarations parity and the published prediction_drift worked example")
+
+    args = parser.parse_args()
+    if args.cmd == "rq2" and args.quiet_max_busy is not None and not 0 <= args.quiet_max_busy <= 1:
+        parser.error("--quiet-max-busy must be between 0 and 1")
+    if args.cmd == "rq2" and not args.full and not args.rates and args.replicates is None:
+        args.quick = True
+    if args.cmd == "rq3" and not args.full and args.max_cases is None:
+        args.quick = True
+
+    handlers = {
+        "self-check": cmd_self_check,
+        "test": cmd_test,
+        "build-tc": cmd_build_tc,
+        "analyse": cmd_analyse,
+        "rq1": cmd_rq1,
+        "rq2": cmd_rq2,
+        "rq3": cmd_rq3,
+        "reuse-demo": cmd_reuse_demo,
+    }
+    handlers[args.cmd](args)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,0 +1,105 @@
+// Declarative MAPLE-K binding tables for the ScrewDetection loop:
+// topic names, milestone classification, consumed topics, required
+// publications, and required evidence slots.
+use experimental::high_level_dsrv
+use declarations::{Knowledge, Message, Trigger}
+use rpio::journal::{Role, Outcome, Posted, Received}
+use rpio::maplek::events::{Milestone}
+use rpio::maplek::observe::{self, Requirement}
+use std::option::{self, Option}
+
+internal def need(name: Str, key: Str) -> Requirement = rpio::maplek::observe::need(name, key)
+
+// What the loop publishes, named by the topic it publishes on. An abort
+// carries the reason its message gives.
+type Event = Union<
+  AdaptationAborted: Struct<reason: Str>,
+  AnomalyDetected,
+  CycleCompleted,
+  DetectionCompleted,
+  ObservationRecorded,
+  PlanExecuted,
+  PlanGenerated,
+  PlanRejected,
+  PlanValidated,
+>
+
+def event_of(topic: Str, message: Message) -> Option<Event> = match(topic) {
+  "adaptation_aborted" -> Some(Event::AdaptationAborted({ reason: std::option::unwrap_or(message.reason, "") })),
+  "anomaly_detected" -> Some(Event::AnomalyDetected),
+  "cycle_completed" -> Some(Event::CycleCompleted),
+  "detection_completed" -> Some(Event::DetectionCompleted),
+  "observation_recorded" -> Some(Event::ObservationRecorded),
+  "plan_executed" -> Some(Event::PlanExecuted),
+  "plan_generated" -> Some(Event::PlanGenerated),
+  "plan_rejected" -> Some(Event::PlanRejected),
+  "plan_validated" -> Some(Event::PlanValidated),
+  _ -> None,
+}
+
+// The topic a request from outside the loop arrives on.
+def request_topic() -> Str = "sensor_data_received"
+
+// The external request that opens a sensing cycle.
+def is_request(r: Received<Trigger>) -> Bool = r.topic == request_topic()
+
+// Publication progress through the built-in MAPLE-K machines.
+def classify(p: Posted<Message>) -> Option<Milestone> = match(event_of(p.topic, p.message)) {
+  Some(ObservationRecorded) -> Some(Milestone::Observation),
+  Some(DetectionCompleted) -> Some(Milestone::Analysis),
+  Some(AnomalyDetected) -> Some(Milestone::Anomaly),
+  Some(PlanGenerated) -> Some(Milestone::Proposal),
+  Some(PlanRejected) -> Some(Milestone::Rejection),
+  Some(PlanValidated) -> Some(Milestone::Acceptance),
+  Some(PlanExecuted) -> Some(Milestone::Execution),
+  Some(AdaptationAborted(_)) -> Some(Milestone::Abort),
+  _ -> None,
+}
+
+// The topics a callback of the loop is registered for: only a publication on
+// one of them is retained until the Start it wakes.
+def consumed(topic: Str) -> Bool = topic == "observation_recorded" || topic == "anomaly_detected"
+  || topic == "plan_rejected" || topic == "plan_generated" || topic == "plan_validated"
+
+// The topics an End outcome requires its own activation to have published.
+def required_publications(pair: (Role, Outcome<Knowledge>)) -> List<Str> = match(pair) {
+  (Monitor, Monitored(_)) -> ["observation_recorded"],
+  (Analysis, Analysed(Nominal)) -> ["detection_completed", "cycle_completed"],
+  (Analysis, Analysed(Anomaly(_))) -> ["detection_completed", "anomaly_detected", "cycle_completed"],
+  (Plan, Planned(Generated(_))) -> ["plan_generated"],
+  (Plan, Planned(NoPlan)) -> ["adaptation_aborted"],
+  (Legitimate, Legitimised(Accepted(_))) -> ["plan_validated"],
+  (Legitimate, Legitimised(Rejected(_))) -> ["plan_rejected"],
+  (Legitimate, Aborted({ reason: BudgetExhausted })) -> ["adaptation_aborted"],
+  (Execute, Executed(Applied(_))) -> ["plan_executed"],
+  _ -> [],
+}
+
+// The evidence each publication must cite, by publishing role and topic:
+// a slot of that name holding a version of that Knowledge key.
+def required_slots(pair: (Role, Str)) -> List<Requirement> = match(pair) {
+  (Monitor, "observation_recorded") -> [need("frame", "FrameRef")],
+  (Analysis, "detection_completed") ->
+    [need("active", "ActiveModel"), need("frame", "FrameRef"), need("result", "Detections")],
+  (Analysis, "anomaly_detected") ->
+    [need("average", "RunningAvgEntropy"), need("counter", "ReplanningCounter"), need("history", "EntropyHistory")],
+  (Analysis, "cycle_completed") -> [need("result", "Detections")],
+  (Plan, "plan_generated") -> [need("active", "ActiveModel"), need("plan", "CandidateModel")],
+  (Plan, "adaptation_aborted") -> [need("counter", "ReplanningCounter")],
+  (Legitimate, t) if t == "plan_validated" || t == "plan_rejected" || t == "adaptation_aborted" ->
+    [need("counter", "ReplanningCounter"), need("plan", "CandidateModel"), need("result", "LegitResult")],
+  (Execute, "plan_executed") ->
+    [need("active", "ActiveModel"), need("command", "ActionCommand"), need("plan", "CandidateModel")],
+  _ -> [],
+}
+
+// The Knowledge key each evidence field of an End outcome must hold.
+def required_outcome_slots(outcome: Outcome<Knowledge>) -> List<Requirement> = match(outcome) {
+  Monitored(_) -> [need("observation", "FrameRef")],
+  Analysed(Anomaly(_)) -> [need("evidence", "RunningAvgEntropy")],
+  Planned(Generated(_)) -> [need("plan", "CandidateModel")],
+  Legitimised(_) -> [need("plan", "CandidateModel"), need("legitimate_result", "LegitResult")],
+  Executed(Applied(_)) -> [need("plan", "CandidateModel"), need("effect", "ActionCommand")],
+  Executed(NotApplied(_)) -> [need("plan", "CandidateModel")],
+  _ -> [],
+}

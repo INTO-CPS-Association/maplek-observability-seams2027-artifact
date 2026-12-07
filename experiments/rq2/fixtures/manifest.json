@@ -1,0 +1,208 @@
+{
+  "schema_version": 2,
+  "version": 2,
+  "nominal": {
+    "file": "nominal.jsonl"
+  },
+  "records_per_cycle": {
+    "healthy_steady": 25.0,
+    "nominal_overall": 25.907692307692308,
+    "cycles": 65,
+    "basis": "Monitor-Start to Monitor-Start over healthy cycles 13-29"
+  },
+  "records": {
+    "nominal": 1684,
+    "faults": {
+      "uncertainty": 1684,
+      "model": 1684,
+      "acceptance": 1684,
+      "effect": 1684,
+      "deadline": 1684,
+      "recovery": 1684
+    }
+  },
+  "journal_clock": "classic-journal",
+  "seq": "1-based canonical file processing position; no global source-sequence identity is carried by v2 records",
+  "clock_domain": "matched synthetic replay; original producer physical clock retained in producer.facts.trial.journal_clock",
+  "cases": [
+    {
+      "name": "uncertainty",
+      "finding": "bad_uncertainty",
+      "v3_finding": "bad_uncertainty",
+      "first_mutation_seq": 1295,
+      "fault": {
+        "file": "uncertainty-fault.jsonl",
+        "target_seq": 1296
+      },
+      "control": {
+        "file": "nominal.jsonl",
+        "target_seq": 1296
+      }
+    },
+    {
+      "name": "model",
+      "finding": "wrong_model",
+      "v3_finding": "wrong_model",
+      "first_mutation_seq": 1295,
+      "fault": {
+        "file": "model-fault.jsonl",
+        "target_seq": 1298
+      },
+      "control": {
+        "file": "nominal.jsonl",
+        "target_seq": 1298
+      }
+    },
+    {
+      "name": "acceptance",
+      "finding": "bad_validation_evidence",
+      "v3_finding": "bad_validation_evidence",
+      "first_mutation_seq": 824,
+      "fault": {
+        "file": "acceptance-fault.jsonl",
+        "target_seq": 828
+      },
+      "control": {
+        "file": "nominal.jsonl",
+        "target_seq": 828
+      }
+    },
+    {
+      "name": "effect",
+      "finding": "bad_effect",
+      "v3_finding": "bad_effect",
+      "first_mutation_seq": 836,
+      "fault": {
+        "file": "effect-fault.jsonl",
+        "target_seq": 848
+      },
+      "control": {
+        "file": "nominal.jsonl",
+        "target_seq": 848
+      }
+    },
+    {
+      "name": "deadline",
+      "finding": "response_late",
+      "v3_finding": "response_late",
+      "first_mutation_seq": 1289,
+      "fault": {
+        "file": "deadline-fault.jsonl",
+        "target_seq": 1289
+      },
+      "control": {
+        "file": "nominal.jsonl",
+        "target_seq": 1289
+      }
+    },
+    {
+      "name": "recovery",
+      "finding": "unresolved_degradation",
+      "v3_finding": "unresolved_degradation",
+      "first_mutation_seq": 1020,
+      "fault": {
+        "file": "recovery-fault.jsonl",
+        "target_seq": 1106
+      },
+      "control": {
+        "file": "nominal.jsonl",
+        "target_seq": 1106
+      }
+    }
+  ],
+  "producer": {
+    "case_study": "/tmp/seams-v2-paper-final-20261012/subject/producers/screw",
+    "case_study_revision": "993eedf2d02e22e5ab9b266291545a1ced5ca44b",
+    "path": "latest managing_system callbacks + generic RPIO classic reference journal over LocalBus",
+    "generator": "workloads.py",
+    "facts": {
+      "core_swaps": [
+        2
+      ],
+      "cycles": 65,
+      "trial": {
+        "namespace": "latency-v2-basis-1c40fae65d60",
+        "epoch": "53762260db3b",
+        "journal_file": "trial.jsonl",
+        "record_count": 1684,
+        "sha256": "c9162bf449132906ec82e676d872ea30f0ada94ddf2932a18afbac2f487d4921",
+        "scenario": {
+          "name": "trial",
+          "ticks": 65,
+          "transport": "local"
+        },
+        "journal_clock": "python:time.time_ns"
+      },
+      "capture_path": "current managing_system callbacks + generic RPIO reference journal"
+    },
+    "rpio_revision": "0fb0c4a9cccfc5071c0ec276465064f4ff7cb682",
+    "source_files_sha256": {
+      "/tmp/seams-v2-paper-final-20261012/subject/producers/rpio/rpclpy/CommunicationManager.py": "ccf6d0ed15e344056c3259a4f03c8f904db3c3833041a6679755ec5d28e97e80",
+      "/tmp/seams-v2-paper-final-20261012/subject/producers/rpio/rpclpy/DashboardApp.py": "5887a3efdc5a87bb2e05b08b582c92e61391b45ae1120a14c6aab309767484b4",
+      "/tmp/seams-v2-paper-final-20261012/subject/producers/rpio/rpclpy/KnowledgeManager.py": "a278a017cd6d9a33f6495889bb1080d85108c41c92c29747e0c5f98b93fe4773",
+      "/tmp/seams-v2-paper-final-20261012/subject/producers/rpio/rpclpy/LoggingAndTracking.py": "e2da2d88bb67d6edea720d6e692e3a5b1984e46fb93b2d6f75659fcb110809b1",
+      "/tmp/seams-v2-paper-final-20261012/subject/producers/rpio/rpclpy/__init__.py": "8c58adbd11b2caaaa6ec6a00bcc6dc67a4e395b562bfae1a2056e8dad86cd4db",
+      "/tmp/seams-v2-paper-final-20261012/subject/producers/rpio/rpclpy/node.py": "5dc41df2c01e013adcb4061b7933e97ebe24f7fc9fdb9c5b6b24bc0b5891d249",
+      "/tmp/seams-v2-paper-final-20261012/subject/producers/rpio/rpclpy/templates/Config_template.yaml": "094f9550b923f1027c9631bbfff69321712a68b075a4dadf91ef930b34622d0b",
+      "/tmp/seams-v2-paper-final-20261012/subject/producers/rpio/rpclpy/templates/MAPLEK_template.py": "83bb6f43760d09c6b0959b5b8ee172b76f6efe808ef5d0282f05d4d46a7051dc",
+      "/tmp/seams-v2-paper-final-20261012/subject/producers/rpio/rpclpy/templates/messages_template.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "/tmp/seams-v2-paper-final-20261012/subject/producers/rpio/rpclpy/utils.py": "4a7b626387d8f5b9e695a0a73e078177ba9601f234b5291bef7094ce3ceab638",
+      "/tmp/seams-v2-paper-final-20261012/subject/producers/rpio/rpio_observation/__init__.py": "5981075574791336456208c1f2d151695e5c5505a98c32eb94487c6719efd0be",
+      "/tmp/seams-v2-paper-final-20261012/subject/producers/rpio/rpio_observation/core.py": "c8dde429569cc3dd6e32560c435db8c0186c910d75cbab82c29b24944073642f",
+      "/tmp/seams-v2-paper-final-20261012/subject/producers/rpio/rpio_observation/errors.py": "0e882f56ca7e6c9e07e3dd44cdc7c79c111900c7ae263e03f8dff5e1662a51bb",
+      "/tmp/seams-v2-paper-final-20261012/subject/producers/rpio/rpio_observation/journal.py": "ff60853433e0a6b27984a527466e51261d274ccc32713468e2335788db6c7ff5",
+      "/tmp/seams-v2-paper-final-20261012/subject/producers/rpio/rpio_observation/observation.py": "1f469e2c5b57572264aee9172e9da6048bf17c51c2280ef61937622161d7c203",
+      "/tmp/seams-v2-paper-final-20261012/subject/producers/rpio/rpio_observation/outcomes.py": "d6346153d92c5e0aa69e408443b0223f2ce25a5677b8019ba42f4444bd79c1bd",
+      "/tmp/seams-v2-paper-final-20261012/subject/producers/rpio/rpio_observation/redis_backend.py": "4c87f6ffc8f8b5bd6aca30d28bbb80732175fe6b6c789b2b0c5f543de17e8944",
+      "/tmp/seams-v2-paper-final-20261012/subject/producers/rpio/rpio_observation/wire.py": "87363b8c37375a66a51f8996b94414f3bc71e09e23106b674e5b6b5a08bd9a6d",
+      "/tmp/seams-v2-paper-final-20261012/subject/producers/screw/evaluation/common/actual_workload.py": "d67712ccb8ce83db22c10fe62b76e95920ba35a98b9bb0eb37b6bfb789410994",
+      "/tmp/seams-v2-paper-final-20261012/subject/producers/screw/evaluation/experiments/latency-v2-basis-20261012/workloads.py": "77c86d0f1d9bf31625d79647a7a25b8f3eac4c681e649af4184897ebe308f0f4",
+      "/tmp/seams-v2-paper-final-20261012/subject/producers/screw/managed_system/__init__.py": "360d1627f4fb0839c05677aeda2a78beaac680461097d9e47e0a9d2166295848",
+      "/tmp/seams-v2-paper-final-20261012/subject/producers/screw/managed_system/adapters/__init__.py": "d04ca5404d19d8f23b6172512204a94e890bf2670555b9718f00324f3f38b46c",
+      "/tmp/seams-v2-paper-final-20261012/subject/producers/screw/managed_system/adapters/lightbox.py": "c6bb0af3438fda3266f75343b5b47943ee95c276e1b672fe1502b66df84b6f2a",
+      "/tmp/seams-v2-paper-final-20261012/subject/producers/screw/managed_system/adapters/real.py": "977f1150b29c61aa955dc995a0f3233b145fc269582051dfd5518b95d798c2b7",
+      "/tmp/seams-v2-paper-final-20261012/subject/producers/screw/managed_system/adapters/sim.py": "24ac0d456625ca0c6516f9fd10db1d4a943860bcd5e72bd8259a8885a941ace8",
+      "/tmp/seams-v2-paper-final-20261012/subject/producers/screw/managed_system/config.yaml": "289ff0d264ae48a3d308f99e1d35911b781c93800b873a4a08a6c4e589335c89",
+      "/tmp/seams-v2-paper-final-20261012/subject/producers/screw/managed_system/core.py": "9330589e0e863a35ed9eb7c3dbd2f2beea936895556319655046f994926809cb",
+      "/tmp/seams-v2-paper-final-20261012/subject/producers/screw/managed_system/uq.py": "3d945ddf91b48e6457a08873542012489c730c9723a223ba55ab36f0f1c45f93",
+      "/tmp/seams-v2-paper-final-20261012/subject/producers/screw/managing_system/__init__.py": "246ab7c56f99da5309d49bd8a81840286a13937edb1832fb5a5e5dc1cfe7f33a",
+      "/tmp/seams-v2-paper-final-20261012/subject/producers/screw/managing_system/config.yaml": "8ad02493727051490ba500873d0a4fccbadfb199521634c1b16f563b6e520d31",
+      "/tmp/seams-v2-paper-final-20261012/subject/producers/screw/managing_system/correlation.py": "7a203389ac61093e543a2838ed736764be588bb13752dc532f87383a402bc1b4",
+      "/tmp/seams-v2-paper-final-20261012/subject/producers/screw/managing_system/messages.py": "8086fae385016e7fa24831af47595992f67252aad80d5c4c4c249ce8eb6122c3",
+      "/tmp/seams-v2-paper-final-20261012/subject/producers/screw/managing_system/nodes.py": "09b0cc5ad6a9e3b3c9462ccfb15843f401038fe07898d93f47382690337d228e",
+      "/tmp/seams-v2-paper-final-20261012/subject/producers/screw/managing_system/observation_codec.py": "ee6af7792db6253e99faeaa8002c592dacd93eac8978b97f10b2d3fe3b498b26",
+      "/tmp/seams-v2-paper-final-20261012/subject/producers/screw/managing_system/observation_schema.json": "2292a312ad20667764f2c90c1fc17bc9071c36ceb89b34abcbf5f892a8676c58",
+      "/tmp/seams-v2-paper-final-20261012/subject/producers/screw/managing_system/observation_trial.py": "0e7dce2d8985fbc054fb6a7b9483a808fe26253feae69104d7bf3dc2263452d3",
+      "/tmp/seams-v2-paper-final-20261012/subject/producers/screw/managing_system/runtime.py": "f8e1643c0b42a4385898035cf101e02940c28d7f856edbb228063401f1a75f6e",
+      "/tmp/seams-v2-paper-final-20261012/subject/producers/screw/simulation.py": "c386327712b45f91e203ddfeb348a9411b2ebec38983cf25cc73288d6459486b"
+    }
+  },
+  "steady": {
+    "file": "long-healthy.jsonl",
+    "records": 152505,
+    "cycles": 6100,
+    "sha256": "90edcc0fae3be1ce5a0c9956fcf9e538ba4ae53472b536738d7b31f2e757a135",
+    "gitignored": true,
+    "records_per_cycle": 25.000819672131147,
+    "scenario": "model 1 at 0.2 every cycle; no anomaly or adaptation",
+    "command": "python evaluation/experiments/latency-v2-basis-20261012/workloads.py RUN/fixtures --long-cycles 6100",
+    "facts": {
+      "core_swaps": [],
+      "cycles": 6100,
+      "trial": {
+        "namespace": "latency-v2-basis-6ffecbd800f5",
+        "epoch": "0f54cb53f079",
+        "journal_file": "trial.jsonl",
+        "record_count": 152505,
+        "sha256": "90edcc0fae3be1ce5a0c9956fcf9e538ba4ae53472b536738d7b31f2e757a135",
+        "scenario": {
+          "name": "trial",
+          "ticks": 6100,
+          "transport": "local"
+        },
+        "journal_clock": "python:time.time_ns"
+      },
+      "capture_path": "current managing_system callbacks + generic RPIO reference journal"
+    }
+  }
+}

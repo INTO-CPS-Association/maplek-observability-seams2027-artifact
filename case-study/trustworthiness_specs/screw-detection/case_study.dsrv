@@ -1,0 +1,395 @@
+// The ScrewDetection requirements: behavioural checks, stage and service
+// response deadlines, and post-deployment recovery and repeated-swap
+// properties over the domain model (`domain.dsrv`) that `mapping.dsrv`
+// projects from recorded MAPLE-K journals. Every domain comparison,
+// threshold and verdict is stated here.
+use experimental::high_level_dsrv
+use declarations::*
+use schema::*
+use domain::{Tick, Window, LoopState, Verdict, Execution, Abort, Sample}
+use mapping
+use rpio::journal::{ActivationId, Emission, Role, Version}
+use std::list
+use std::option::*
+use std::stream
+use std::time
+use std::time::Instant
+use std::timing::{self, Clock, Deadline}
+
+in journal_input: JournalInput
+aux tick: Tick<JournalTime> = mapping::tick(journal_input)
+aux clock: Clock<JournalTime> = tick.journal.clock
+
+// Policy thresholds and budgets.
+const n: Int = 10
+const threshold: Float = 0.35
+const tolerance: Float = 0.000001
+const retries: Int = 3
+
+// Pure domain policy predicates.
+// The models approved for deployment.
+def approved(model: Int) -> Bool = model == 1 || model == 2
+// Usable lighting for a captured frame (inclusive).
+def in_brightness_range(v: Float) -> Bool = v >= 5.0 && v <= 250.0
+// An entropy value in the valid range (inclusive).
+def valid_entropy(v: Float) -> Bool = v >= 0.0 && v <= 1.0
+// A Knowledge value recording an entropy outside the valid range.
+def invalid_entropy(k: Knowledge) -> Bool = match(k) {
+  Detections({ screw_entropy: value, .. }) | RunningAvgEntropy({ value, .. }) ->
+    is_some_and(value, \v -> !valid_entropy(v)),
+  EntropyHistory({ values, .. }) -> std::list::any(values, \v -> !valid_entropy(v)),
+  LegitResult({ candidate_avg_entropy: c, current_avg_entropy: p, .. }) ->
+    is_some_and(c, \v -> !valid_entropy(v)) || is_some_and(p, \v -> !valid_entropy(v)),
+  _ -> false,
+}
+// The candidate's measured average entropy is strictly below the current one.
+def improves(j: LegitResult) -> Bool =
+  matches((j.candidate_avg_entropy, j.current_avg_entropy), (Some(c), Some(p)) if c < p)
+// The gate accepts strict improvement or a candidate average below the threshold.
+def relaxed_gate(j: LegitResult, threshold: Float) -> Bool =
+  improves(j) || is_some_and(j.candidate_avg_entropy, \v -> v < threshold)
+// A full window whose recorded average exceeds the threshold.
+def degraded(history: EntropyHistory, average: RunningAvgEntropy, required: Int, max_entropy: Float) -> Bool =
+  List.len(history.values) >= required && is_some_and(average.value, \v -> v > max_entropy)
+// A full EntropyHistory write whose own mean exceeds the threshold.
+def degraded_history_write(k: Knowledge, required: Int, max_entropy: Float) -> Bool = match(k) {
+  EntropyHistory(w) ->
+    List.len(w.values) >= required && is_some_and(std::list::mean(w.values), \v -> v > max_entropy),
+  _ -> false,
+}
+// Both values of the window were written in the same sensing cycle.
+def same_cycle(w: Window) -> Bool = w.history_cycle == w.average_cycle
+// The recorded average differs from the history's mean by more than the
+// tolerance, or is missing although the history has values.
+def incoherent_mean(w: Window, mean_tolerance: Float) -> Bool =
+  match((std::list::mean(w.history.values), w.average.value)) {
+    (Some(expected), Some(actual)) -> abs(expected - actual) > mean_tolerance,
+    (Some(_), None) -> true,
+    _ -> false,
+  }
+// An abort on this tick by the given role.
+def aborted_by(role: Role, t: Tick<JournalTime>) -> Bool = is_some_and(t.abort, \a -> a.role == role)
+// Validation evidence that is sufficient, complete, of the window, and unique.
+def complete_evidence(r: LegitResult, required: Int) -> Bool =
+  r.evidence_count >= required && r.evidence_complete
+    && r.evidence_matches_window && r.evidence_unique
+// The execution enacted the accepted plan version with an acknowledged swap to
+// its model, and that model is now active.
+def valid_effect(e: Execution) -> Bool = is_some_and(e.accepted, \a ->
+  a.plan.version == e.used_plan.version
+  && is_some_and(a.plan.value.model_id, \model ->
+    e.command.value.command == Some("swap_model")
+    && e.command.value.model_id == Some(model)
+    && e.command.value.effect_model_id == Some(model)
+    && e.command.value.effect_acknowledged
+    && e.active.model_id == model))
+// The loop state is back to its initial values.
+def state_reset(s: LoopState) -> Bool =
+  List.len(s.window.values) == 0
+    && is_none(s.average.value)
+    && !s.planning.in_planning
+    && s.replans.count == 0
+// Plan finding no distinct candidate, or Legitimate aborting on the retry
+// budget with the counter one past the limit and a non-legitimate verdict.
+def permitted_abort(a: Abort, verdict: Option<Verdict>, max_retries: Int) -> Bool =
+  (a.reason == "no_distinct_candidate" && matches(a.role, Plan))
+  || (a.reason == "replan_budget_exhausted"
+    && matches(a.role, Legitimate)
+    && a.counter.count == max_retries + 1
+    && is_some_and(verdict, \v -> matches(v.decision, BudgetAbort) && !v.result.is_legit))
+
+// Shared per-tick event indicators and causal keys.
+aux observed: Bool = matches(tick.event, Some(ObservationRecorded))
+aux detected: Bool = matches(tick.event, Some(DetectionCompleted))
+aux anomaly: Bool = matches(tick.event, Some(AnomalyDetected))
+aux proposed: Bool = matches(tick.event, Some(PlanGenerated))
+aux accepted: Bool = matches(tick.event, Some(PlanValidated))
+aux rejected: Bool = matches(tick.event, Some(PlanRejected))
+aux executed: Bool = matches(tick.event, Some(PlanExecuted))
+aux aborted: Bool = is_some(tick.abort)
+aux closed: Bool = executed || aborted || tick.not_applied
+aux episode_boundary: Bool = tick.journal.new_run || anomaly || closed
+
+aux request: Option<ActivationId> = only_if(matches(tick.journal.started, Some(Monitor)), tick.journal.owner)
+aux observation: Option<Emission> = only_if(observed, tick.journal.emission)
+aux plan_request: Option<Emission> = only_if(anomaly || rejected, tick.journal.emission)
+aux proposal_event: Option<Emission> = only_if(proposed, tick.journal.emission)
+aux acceptance_event: Option<Emission> = only_if(accepted, tick.journal.emission)
+
+// Observation and journal health.
+// The observation reports missing journal data.
+out journal_incomplete: Bool = tick.journal.status.incomplete
+// Startup state was missing at the first workload activation.
+out startup_incomplete: Bool = tick.journal.status.startup_incomplete
+// Observation validation has failed at least once.
+out journal_invalid: Bool = tick.journal.status.journal_invalid
+
+// TW-C01: stage and episode response deadlines, including permitted closing aborts.
+// Match a Monitor start to its recorded observation by activation owner.
+aux capture_wait = std::timing::deadline_within(
+  request, only_if(observed, tick.journal.owner), 5 s, clock)
+// Match an observation emission to the detection that it wakes.
+aux detection_wait = std::timing::deadline_within(
+  observation, only_if(detected, tick.journal.wake), 20 s, clock)
+// Match an anomaly or rejection to a proposal or Plan abort by wake.
+aux plan_wait = std::timing::deadline_within(
+  plan_request, only_if(proposed || aborted_by(Role::Plan, tick), tick.journal.wake), 10 s, clock)
+// Match a proposal to its verdict or Legitimate abort by wake.
+aux validation_wait = std::timing::deadline_within(
+  proposal_event, only_if(accepted || rejected || aborted_by(Role::Legitimate, tick), tick.journal.wake), 60 s, clock)
+// Match an acceptance to execution, not-applied, or Execute abort by wake.
+aux execution_wait = std::timing::deadline_within(
+  acceptance_event, only_if(executed || tick.not_applied || aborted_by(Role::Execute, tick), tick.journal.wake), 10 s, clock)
+aux episode_start: Option<ActivationId> = only_if(anomaly, tick.journal.episode)
+// Match anomaly admission to episode closure by episode activation.
+aux episode_wait = std::timing::deadline_within(
+  episode_start, only_if(closed, tick.journal.episode), 120 s, clock)
+
+aux stage_deadlines: List<Deadline<JournalTime>> = [
+  capture_wait, detection_wait, plan_wait, validation_wait, execution_wait, episode_wait
+]
+// At least one stage or episode response is overdue.
+out response_late: Bool = std::timing::any_overdue(stage_deadlines)
+
+// MF-03: all ten service responsibility budgets. Matching uses activation or
+// cause identity, never domain-value agreement.
+aux sv05_failed: Bool = matches(tick.journal.service, Some({ service: "SV-05", outcome: NotDelivered, .. }))
+aux sv06_done: Bool = matches(tick.journal.service, Some({ service: "SV-06", .. }))
+aux command_written: Bool = matches(tick.journal.written, Some(ActionCommand(_)))
+aux budget_exhausted: Bool = matches(tick.journal.role, Some(Legitimate))
+  && matches(tick.journal.written, Some(ReplanningCounter(r)) if r.count > retries)
+
+// Monitor activation must produce its observation under the same owner.
+aux mf01 = std::timing::deadline_within(
+  request, only_if(observed, tick.journal.owner), 500 ms, clock)
+// An observation must wake the corresponding detections write.
+aux mf02 = std::timing::deadline_within(
+  observation, only_if(matches(tick.journal.written, Some(Detections(_))), tick.journal.wake), 500 ms, clock)
+// An observation must wake the corresponding detection completion.
+aux mf03 = std::timing::deadline_within(
+  observation, only_if(detected, tick.journal.wake), 100 ms, clock)
+aux degraded_write: Option<ActivationId> = only_if(is_some_and(tick.journal.written, \k -> degraded_history_write(k, n, threshold)), tick.journal.owner)
+// A degraded history write must lead to anomaly admission under the same owner.
+aux mf04 = std::timing::deadline_within(
+  degraded_write,
+  only_if(anomaly, tick.journal.owner), 200 ms, clock)
+// An anomaly or rejection must wake a proposal or an SV-05 delivery failure.
+aux mf05 = std::timing::deadline_within(
+  plan_request, only_if(proposed || sv05_failed, tick.journal.wake), 200 ms, clock)
+// A proposal must wake completion of SV-06.
+aux mf06 = std::timing::deadline_within(
+  proposal_event, only_if(sv06_done, tick.journal.wake), 5 s, clock)
+aux reassessment_end: Option<ActivationId> = only_if(sv06_done, tick.journal.owner)
+// The reassessment wait from SV-06 completion to the same activation's
+// decision, cancelled at its End. It has no budget of its own: mf07 and mf08
+// judge its completed interval.
+aux reassessment = std::timing::deadline(
+  reassessment_end,
+  only_if(accepted || rejected || budget_exhausted || aborted, tick.journal.owner),
+  only_if(tick.journal.ended, tick.journal.owner), None, clock)
+// Acceptance is late when the same activation’s measured reassessment exceeds its bound.
+aux mf07: Bool = accepted && std::time::exceeds(reassessment.completed, 100 ms)
+// Rejection is late when the same activation’s measured reassessment exceeds its bound.
+aux mf08: Bool = rejected && std::time::exceeds(reassessment.completed, 200 ms)
+// An acceptance must wake the action-command write.
+aux mf09 = std::timing::deadline_within(
+  acceptance_event, only_if(command_written, tick.journal.wake), 200 ms, clock)
+aux command_write: Option<ActivationId> = only_if(command_written, tick.journal.owner)
+// The command owner must execute; an abort by that owner cancels the wait.
+aux mf10_execution = std::timing::deadline(
+  command_write, only_if(executed, tick.journal.owner),
+  only_if(aborted, tick.journal.owner), Some(200 ms), clock)
+aux failure_decision: Option<ActivationId> = only_if(sv05_failed || budget_exhausted, tick.journal.owner)
+// A delivery failure or exhausted retry decision must lead to an abort by its owner.
+aux mf10_abort = std::timing::deadline_within(
+  failure_decision, only_if(aborted, tick.journal.owner), 200 ms, clock)
+
+aux service_deadlines: List<Deadline<JournalTime>> = [
+  mf01, mf02, mf03, mf04, mf05, mf06, reassessment, mf09, mf10_execution, mf10_abort
+]
+// A service deadline or completed acceptance/rejection reassessment is overdue.
+out responsibility_late: Bool = std::timing::any_overdue(service_deadlines) || mf07 || mf08
+// Count pending stage and service checks, including the unbounded reassessment wait.
+out pending_checks: Int =
+  std::timing::total_pending(stage_deadlines) + std::timing::total_pending(service_deadlines)
+
+// TW-K02/K04 and M05: observation health and lighting conditions.
+// Flag startup gaps, backward phase time, or a window with mismatched cycles.
+out observation_warning: Bool = startup_incomplete
+  || tick.journal.status.backwards_clock
+  || is_some_and(tick.window, \w -> !same_cycle(w))
+// A captured frame has missing or out-of-range brightness.
+out lighting_warning: Bool = is_some_and(tick.capture, \c ->
+  !is_some_and(c.frame.brightness, \v -> in_brightness_range(v)))
+
+// TW-I01/M01/M03: provenance facts and perception model checks.
+// The recorded capture does not match its request binding.
+out fabricated_observation: Bool = is_some_and(tick.capture, \c -> is_none(c.request))
+// A detection mismatches its observation or the requested detection type.
+out bad_association: Bool = is_some_and(tick.detection, \d ->
+  !d.matches_observation || d.frame.detection_type != Some(d.result.detection_type))
+// An adaptive result uses an unapproved model or differs from the active model.
+out wrong_model: Bool = is_some_and(tick.detection, \d ->
+  d.result.adaptive_cycle
+  && (!approved(d.result.model_id) || d.result.model_id != d.active.model_id))
+
+// TW-M02: uncertainty validity (on every Write, including startup) and starvation.
+// A knowledge write contains entropy outside the valid range.
+out bad_uncertainty: Bool = is_some_and(tick.journal.written, \k -> invalid_entropy(k))
+aux adaptive_sample: Bool = is_some_and(tick.sample, \s -> s.first && s.result.adaptive_cycle)
+// The first adaptive result in a cycle lacks screw entropy.
+out missing_entropy: Bool = adaptive_sample
+  && is_some_and(tick.sample, \s -> is_none(s.result.screw_entropy))
+// A sustained streak of first adaptive results lacks entropy; adequate evidence resets it.
+out evidence_starvation: Bool = adaptive_sample && streak >= n
+where {
+  streak: Int = std::stream::count_when(tick.journal.new_run || (adaptive_sample && !missing_entropy), missing_entropy)
+}
+
+// TW-I02: window coherence at average Write and anomaly admission.
+// A same-cycle window is oversized or its recorded mean is incoherent.
+out bad_window: Bool = is_some_and(tick.window, \w ->
+  same_cycle(w)
+  && (List.len(w.history.values) > n || incoherent_mean(w, tolerance)))
+// An anomaly lacks degraded evidence, or degradation remains outside planning too long.
+out bad_anomaly: Bool =
+  is_some_and(tick.anomaly, \a -> !degraded(a.window.history, a.window.average, n, threshold))
+  || degradation_overdue
+where {
+  degradation_overdue: Bool = std::timing::held_longer_than(unaddressed_degradation, 10 s, clock)
+  unaddressed_degradation: Bool = is_some_and(tick.state, \s ->
+    degraded(s.window, s.average, n, threshold) && !s.planning.in_planning)
+}
+
+// TW-I03: candidate selection and immediate reproposal rejection.
+// The proposed model is missing, unapproved, or already active.
+out bad_proposal: Bool = is_some_and(tick.proposal, \p ->
+  !is_some_and(p.plan.value.model_id, \model -> approved(model) && model != p.active.model_id))
+
+type Rejection = Struct<episode: Option<ActivationId>, model: Option<Int>, window: Version>
+// The preceding rejection has the same known episode, model, and window version.
+out repeated_proposal: Bool = match((tick.proposal, last_rejection.before)) {
+  (Some(p), Some(r)) -> known_eq(p.episode, r.episode)
+    && known_eq(p.plan.value.model_id, r.model) && p.current_window == r.window,
+  _ -> false,
+}
+where {
+  rejection: Option<Rejection> = map(
+    filter(tick.verdict, \v -> matches(v.decision, Reject)),
+    \v -> { episode: v.episode, model: v.plan.value.model_id, window: v.current_window })
+  last_rejection = std::stream::latest(rejection, episode_boundary)
+}
+
+// TW-I04/I05: candidate validation evidence, strict improvement, gate rule and retry budget.
+// A verdict lacks matching candidate or proposal identity, or acceptance lacks complete unique evidence.
+out bad_validation_evidence: Bool = is_some_and(tick.verdict, \v ->
+  !known_eq(v.result.candidate_model_id, v.plan.value.model_id)
+  || !is_some_and(v.proposed, \p -> p.version == v.plan.version)
+  || (matches(v.decision, Accept) && !complete_evidence(v.result, n)))
+// An accepted candidate lacks strict measured improvement.
+out not_better: Bool = is_some_and(tick.verdict, \v ->
+  matches(v.decision, Accept) && !improves(v.result))
+// The legitimacy flag disagrees with the gate or with the acceptance decision.
+out bad_gate: Bool = is_some_and(tick.verdict, \v ->
+  v.result.is_legit != relaxed_gate(v.result, threshold)
+  || v.result.is_legit != matches(v.decision, Accept))
+// Admission, rejection, or budget-abort counters disagree with the retry policy.
+out retry_budget: Bool = is_some_and(tick.anomaly, \a -> a.counter.count != 0)
+  || is_some_and(tick.verdict, \v -> match(v.decision) {
+    Reject -> rejections.after > retries || v.counter.count != rejections.after,
+    BudgetAbort -> v.counter.count != rejections.before + 1,
+    _ -> false,
+  })
+where {
+  rejections = std::stream::count_bounded(episode_boundary, rejected, retries + 1)
+}
+
+// TW-I06/I07: model deployment effect and post-deployment state reset.
+// Deployment was not applied or did not enact the accepted plan with an acknowledged matching swap.
+out bad_effect: Bool = tick.not_applied || is_some_and(tick.execution, \e -> !valid_effect(e))
+// Execution left the window, average, planning flag, or retry counter unreset.
+out bad_reset: Bool = is_some_and(tick.execution, \e -> !state_reset(e.reset))
+
+// TW-C01: MAPLE-K causal protocol and permitted abort policy.
+// Coordination failed or the abort does not meet the permitted role and reason policy.
+out protocol_bad: Bool = !tick.journal.protocol.followed
+  || is_some_and(tick.abort, \a -> !permitted_abort(a, tick.verdict, retries))
+
+// TW-C02: post-deployment recovery over fresh samples using original write positions.
+// An outer pre-swap Analysis completing after a nested Execute cannot count.
+type Recovery = Struct<model: Int, after: Int, samples: Int>
+type RecoveryAssessment = Struct<pending: Bool, unresolved: Bool>
+
+def fresh_sample_for(r: Recovery, s: Sample) -> Bool =
+  s.first && s.result.adaptive_cycle
+    && s.detection_sequence > r.after
+    && s.result.model_id == r.model
+    && is_some_and(s.result.screw_entropy, \v -> valid_entropy(v))
+
+def fresh_window_for(r: Recovery, s: Sample, w: Window,
+                     required: Int, mean_tolerance: Float) -> Bool =
+  List.len(w.history.values) == required
+    && w.history.model_id == Some(r.model)
+    && known_eq(w.history_cycle, s.cycle) && known_eq(w.average_cycle, s.cycle)
+    && w.history_sequence > r.after && w.average_sequence > r.after
+    && std::list::all(w.history.values, \v -> valid_entropy(v))
+    && !incoherent_mean(w, mean_tolerance)
+
+def assess_recovery(t: Tick<JournalTime>, required: Int, max_entropy: Float,
+                    mean_tolerance: Float) -> RecoveryAssessment = {
+  pending: is_some(active),
+  unresolved: ready && is_some_and(t.sample, \s ->
+    is_some_and(s.window, \w -> is_some_and(w.average.value, \v -> v > max_entropy))),
+}
+where {
+  previous: Option<Recovery> = default(active[1], None)
+  fresh: Bool = match((previous, t.sample)) {
+    (Some(r), Some(s)) -> fresh_sample_for(r, s),
+    _ -> false,
+  }
+  fresh_count: Int = match(previous) {
+    Some(r) -> if fresh then std::stream::bounded_increment(r.samples, required) else r.samples,
+    None -> 0,
+  }
+  ready: Bool = fresh && fresh_count >= required && match((previous, t.sample)) {
+    (Some(r), Some(s)) -> is_some_and(s.window, \w -> fresh_window_for(r, s, w, required, mean_tolerance)),
+    _ -> false,
+  }
+  active: Option<Recovery> = if t.journal.new_run then None else match(t.execution) {
+    Some(e) -> map(e.command.value.effect_model_id,
+      \model -> { model, after: e.command.version.global_write_sequence, samples: 0 }),
+    _ if ready -> None,
+    _ -> map(previous, \r -> { samples: fresh_count, ..r }),
+  }
+}
+
+aux recovery_assessment: RecoveryAssessment = assess_recovery(tick, n, threshold, tolerance)
+// A deployment still awaits a qualifying fresh window for its effect model.
+out recovery_pending: Bool = recovery_assessment.pending
+// The qualifying fresh window for the deployed model remains degraded.
+out unresolved_degradation: Bool = recovery_assessment.unresolved
+// An abort occurred without a protocol, retry-budget, or gate finding on this tick.
+out bounded_abort: Bool = aborted && !protocol_bad && !retry_budget && !bad_gate
+
+// TW-C03: three swaps within 600 s (a ping-pong within 600 s is already the third).
+aux swap_time: Option<Instant<JournalTime>> = clock.at
+// A third execution occurred within the rolling swap window.
+out stability_warning: Bool =
+  std::timing::repeated_within(is_some(tick.execution), tick.journal.new_run, 3, 600 s, swap_time)
+
+// Aggregate verdict summaries.
+// Combine the findings classified as safety violations.
+out safety_violation: Bool = fabricated_observation || bad_association || bad_uncertainty
+  || bad_proposal || bad_validation_evidence || not_better || bad_effect || protocol_bad
+  || unresolved_degradation || bounded_abort || evidence_starvation
+// Combine the findings classified as conformance violations.
+out conformance_violation: Bool = wrong_model || bad_window || bad_anomaly || repeated_proposal
+  || bad_gate || retry_budget || bad_reset || response_late || responsibility_late
+// Either safety or conformance has been violated on this tick.
+out violation: Bool = safety_violation || conformance_violation
+// Combine observation, lighting, missing-evidence, and stability warnings.
+out warning: Bool = observation_warning || lighting_warning || missing_entropy || stability_warning
+// Latch whether any violation has occurred in the run.
+out ever_violation: Bool = std::stream::ever(violation)
+// Latch whether any warning has occurred in the run.
+out ever_warning: Bool = std::stream::ever(warning)

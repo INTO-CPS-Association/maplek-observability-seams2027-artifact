@@ -1,0 +1,10 @@
+// Property-facing time domain and observation input type of the
+// ScrewDetection loop. The Knowledge values and messages themselves are the
+// generated declarations (`declarations.dsrv`, from the application's
+// observation schema).
+use experimental::high_level_dsrv
+use declarations::{Knowledge, Message, Trigger}
+use rpio::journal::timing::{Observation}
+
+newtype JournalTime = Unit
+type JournalInput = Observation<Knowledge, Message, Trigger, JournalTime>

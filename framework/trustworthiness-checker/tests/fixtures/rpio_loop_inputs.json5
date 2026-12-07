@@ -1,0 +1,17 @@
+{
+  sources: {
+    journal: {
+      kind: "rpio-observation-clock-file",
+      variable: "observation",
+      journal_clock: "fixture.journal",
+      files: ["tests/fixtures/journal/lab/outside-writes.jsonl"],
+      capture_checks: [
+        {
+          records: 30,
+          sha256: "80d77f8eec60e659f91fe862b67c5649751a5c21f9e1fcc64e09d8888958ddb2",
+          journal_clock: "fixture.journal",
+        },
+      ],
+    },
+  },
+}

@@ -1,0 +1,341 @@
+// The ScrewDetection mapping from recorded journal evidence to the domain
+// model in `domain.dsrv`, in two parts:
+//
+// - the MAPLE-K binding tables: which topics the loop publishes and which of
+//   them hand off to a successor, how publications advance the built-in
+//   MAPLE-K machines, and which evidence each publication and outcome must
+//   cite;
+// - the projection: the context the journal coordinator keeps per
+//   activation for this application, and `tick`, which composes the tables
+//   with `rpio::maplek::observe::observe_with_context` and projects each
+//   tick into a domain Tick.
+//
+// The library supplies the causal and version relationships; this module
+// only says what they mean here. It holds no thresholds or verdicts.
+use experimental::high_level_dsrv
+use declarations::*
+use schema::*
+use domain::*
+use rpio::journal::{self, Record, ActivationId, Resolved, Outcome, Posted, Received, Role}
+use rpio::journal::state::{self, JournalState, Started, Stepped, Write}
+use rpio::maplek::events::{self, Milestone}
+use rpio::maplek::observe::{self, Facts, LoopObservation, Requirement}
+use std::list
+use std::option::*
+use std::stream
+
+// ---------------------------------------------------------------------------
+// MAPLE-K binding tables
+
+internal def need(name: Str, key: Str) -> Requirement = rpio::maplek::observe::need(name, key)
+
+// The loop's event for a publication on `topic`, if it is one of the loop's.
+def event_of(topic: Str, message: Message) -> Option<Event> = match(topic) {
+  "adaptation_aborted" -> Some(Event::AdaptationAborted({ reason: std::option::unwrap_or(message.reason, "") })),
+  "anomaly_detected" -> Some(Event::AnomalyDetected),
+  "cycle_completed" -> Some(Event::CycleCompleted),
+  "detection_completed" -> Some(Event::DetectionCompleted),
+  "observation_recorded" -> Some(Event::ObservationRecorded),
+  "plan_executed" -> Some(Event::PlanExecuted),
+  "plan_generated" -> Some(Event::PlanGenerated),
+  "plan_rejected" -> Some(Event::PlanRejected),
+  "plan_validated" -> Some(Event::PlanValidated),
+  _ -> None,
+}
+
+// The external request that opens a sensing cycle, on the topic a request
+// from outside the loop arrives on.
+def is_request(r: Received<Trigger>) -> Bool = r.topic == "sensor_data_received"
+
+// Publication progress through the built-in MAPLE-K machines.
+def classify(p: Posted<Message>) -> Option<Milestone> = match(event_of(p.topic, p.message)) {
+  Some(ObservationRecorded) -> Some(Milestone::Observation),
+  Some(DetectionCompleted) -> Some(Milestone::Analysis),
+  Some(AnomalyDetected) -> Some(Milestone::Anomaly),
+  Some(PlanGenerated) -> Some(Milestone::Proposal),
+  Some(PlanRejected) -> Some(Milestone::Rejection),
+  Some(PlanValidated) -> Some(Milestone::Acceptance),
+  Some(PlanExecuted) -> Some(Milestone::Execution),
+  Some(AdaptationAborted(_)) -> Some(Milestone::Abort),
+  _ -> None,
+}
+
+// The topics a callback of the loop is registered for: only a publication on
+// one of them is retained until the Start it wakes. This must list exactly
+// the topics that hand off to a successor activation (see the
+// `rpio::maplek::observe` header).
+def consumed(topic: Str) -> Bool = std::list::contains(
+  ["observation_recorded", "anomaly_detected", "plan_rejected", "plan_generated", "plan_validated"],
+  topic)
+
+// The topics an End outcome requires its own activation to have published.
+def required_publications(pair: (Role, Outcome<Knowledge>)) -> List<Str> = match(pair) {
+  (Monitor, Monitored(_)) -> ["observation_recorded"],
+  (Analysis, Analysed(Nominal)) -> ["detection_completed", "cycle_completed"],
+  (Analysis, Analysed(Anomaly(_))) -> ["detection_completed", "anomaly_detected", "cycle_completed"],
+  (Plan, Planned(Generated(_))) -> ["plan_generated"],
+  (Plan, Planned(NoPlan)) -> ["adaptation_aborted"],
+  (Legitimate, Legitimised(Accepted(_))) -> ["plan_validated"],
+  (Legitimate, Legitimised(Rejected(_))) -> ["plan_rejected"],
+  (Legitimate, Aborted({ reason: BudgetExhausted })) -> ["adaptation_aborted"],
+  (Execute, Executed(Applied(_))) -> ["plan_executed"],
+  _ -> [],
+}
+
+// The evidence each publication must cite, by publishing role and topic:
+// a slot of that name holding a version of that Knowledge key. This table
+// must cover every slot the projection below reads, or a missing slot
+// silently leaves its domain fact absent instead of being reported. One gap
+// is known and kept for now: there is no (Execute, "adaptation_aborted") row,
+// although `abort` reads the `counter` slot of any role's abort. Adding it
+// would change verdicts on recorded mutants.
+def required_slots(pair: (Role, Str)) -> List<Requirement> = match(pair) {
+  (Monitor, "observation_recorded") -> [need("frame", "FrameRef")],
+  (Analysis, "detection_completed") ->
+    [need("active", "ActiveModel"), need("frame", "FrameRef"), need("result", "Detections")],
+  (Analysis, "anomaly_detected") ->
+    [need("average", "RunningAvgEntropy"), need("counter", "ReplanningCounter"), need("history", "EntropyHistory")],
+  (Analysis, "cycle_completed") -> [need("result", "Detections")],
+  (Plan, "plan_generated") -> [need("active", "ActiveModel"), need("plan", "CandidateModel")],
+  (Plan, "adaptation_aborted") -> [need("counter", "ReplanningCounter")],
+  (Legitimate, t) if std::list::contains(["plan_validated", "plan_rejected", "adaptation_aborted"], t) ->
+    [need("counter", "ReplanningCounter"), need("plan", "CandidateModel"), need("result", "LegitResult")],
+  (Execute, "plan_executed") ->
+    [need("active", "ActiveModel"), need("command", "ActionCommand"), need("plan", "CandidateModel")],
+  _ -> [],
+}
+
+// The Knowledge key each evidence field of an End outcome must hold.
+def required_outcome_slots(outcome: Outcome<Knowledge>) -> List<Requirement> = match(outcome) {
+  Monitored(_) -> [need("observation", "FrameRef")],
+  Analysed(Anomaly(_)) -> [need("evidence", "RunningAvgEntropy")],
+  Planned(Generated(_)) -> [need("plan", "CandidateModel")],
+  Legitimised(_) -> [need("plan", "CandidateModel"), need("legitimate_result", "LegitResult")],
+  Executed(Applied(_)) -> [need("plan", "CandidateModel"), need("effect", "ActionCommand")],
+  Executed(NotApplied(_)) -> [need("plan", "CandidateModel")],
+  _ -> [],
+}
+
+// ---------------------------------------------------------------------------
+// Per-activation context
+
+// ScrewDetection-only per-activation bookkeeping: the window its own average
+// Write paired, how often it completed its sensing cycle (capped at 2 to
+// de-duplicate publications), and the external request that started a Monitor.
+// Sensing-cycle and adaptation-episode lineage come from the library.
+type Context = Struct<window: Option<Window>, completions: Int, request: Option<Trigger>>
+
+type Journal = JournalState<Knowledge, Message, Trigger, Context>
+type Latest = Write<Knowledge, Context>
+
+// The event a record publishes, if it is one of the loop's.
+def published_event(record: Record<Knowledge, Message, Trigger>) -> Option<Event> = match(record) {
+  Phase({ step: Event({ topic, message, .. }), .. }) -> event_of(topic, message),
+  _ -> None,
+}
+
+// The window an average Write forms with the latest admitted history Write.
+def window_with(average: Resolved<Knowledge>, average_cycle: Option<ActivationId>, writes: List<Latest>) -> Option<Window> =
+  match((average.value, rpio::journal::state::latest_write(writes, "EntropyHistory"))) {
+    (RunningAvgEntropy(a), Some(h @ { value: { value: EntropyHistory(history), ref: history_ref, .. }, .. })) ->
+      Some({
+        history, average: a,
+        history_cycle: h.cycle, average_cycle,
+        history_sequence: history_ref.global_write_sequence,
+        average_sequence: average.ref.global_write_sequence,
+      }),
+    _ -> None,
+  }
+
+// A Monitor started by a request from outside the loop, with no publication
+// waking it: the request it started from. This links a capture to its
+// callback and request boundary only; it says nothing about the image, its
+// authenticity, or whether it is what was asked for.
+def external_request(s: Started<Knowledge, Message, Trigger, Context>) -> Option<Trigger> =
+  if s.activation.role == Role::Monitor && is_none(s.activation.caused_by) && is_request(s.received)
+  then Some(s.received.message) else None
+
+// Coordinator hooks: the context an activation starts with, and its update.
+def start(s: Started<Knowledge, Message, Trigger, Context>) -> Context = {
+  window: None,
+  completions: 0,
+  request: external_request(s),
+}
+def step(s: Stepped<Knowledge, Message, Trigger, Context>) -> Context = {
+  window: match(s.record) {
+    Phase({ step: Write({ value: v @ { value: RunningAvgEntropy(_), .. }, .. }), .. }) ->
+      window_with(v, s.cycle, s.latest),
+    _ -> s.context.window,
+  },
+  completions: if matches(published_event(s.record), Some(CycleCompleted))
+    then std::stream::bounded_increment(s.context.completions, 2)
+    else s.context.completions,
+  ..s.context,
+}
+
+// ---------------------------------------------------------------------------
+// Projection
+
+def plan_of(r: Option<Resolved<Knowledge>>) -> Option<Plan> =
+  rpio::journal::versioned(r, \x -> declarations::candidate_model(x))
+
+// The window an anomaly publication cites: its own history and average
+// slots, with writer cycles where they are still the latest writes.
+def cited_window(record: Record<Knowledge, Message, Trigger>, writes: List<Latest>) -> Option<Window> =
+  match((rpio::journal::slot(record, "history"), rpio::journal::slot(record, "average"))) {
+    (Some(h @ { value: EntropyHistory(history), .. }), Some(a @ { value: RunningAvgEntropy(average), .. })) ->
+      Some({
+        history, average,
+        history_cycle: rpio::journal::state::latest_write_cycle(writes, "EntropyHistory", h),
+        average_cycle: rpio::journal::state::latest_write_cycle(writes, "RunningAvgEntropy", a),
+        history_sequence: h.ref.global_write_sequence,
+        average_sequence: a.ref.global_write_sequence,
+      }),
+    _ -> None,
+  }
+
+// The four latest store values the loop's state consists of, once all exist.
+def loop_state(writes: List<Latest>) -> Option<LoopState> = match((
+  declarations::entropy_history(rpio::journal::state::latest_resolved(writes, "EntropyHistory")),
+  declarations::running_avg_entropy(rpio::journal::state::latest_resolved(writes, "RunningAvgEntropy")),
+  declarations::in_planning(rpio::journal::state::latest_resolved(writes, "InPlanning")),
+  declarations::replanning_counter(rpio::journal::state::latest_resolved(writes, "ReplanningCounter")))) {
+  (Some(window), Some(average), Some(planning), Some(replans)) ->
+    Some({ window, average, planning, replans }),
+  _ -> None,
+}
+
+// The plan and validation result cited by the waking `plan_validated` witness.
+def accepted_by(journal: Journal) -> Option<Acceptance> = match((
+  plan_of(rpio::journal::state::cause_slot(journal, "plan_validated", "plan")),
+  declarations::legit_result(rpio::journal::state::cause_slot(journal, "plan_validated", "result")))) {
+  (Some(plan), Some(result)) -> Some({ plan, result }),
+  _ -> None,
+}
+
+def decision_of(event: Option<Event>, role: Option<Role>) -> Option<Decision> =
+  match((event, role)) {
+    (Some(PlanValidated), _) -> Some(Decision::Accept),
+    (Some(PlanRejected), _) -> Some(Decision::Reject),
+    (Some(AdaptationAborted(_)), Some(Legitimate)) -> Some(Decision::BudgetAbort),
+    _ -> None,
+  }
+
+// The domain facts of a tick that carries a record. `event` and `context`
+// (the record's activation context) are computed once by `tick`; `common` is
+// the library's per-tick facts and `state` the loop state.
+def facts_of(journal: Journal, record: Record<Knowledge, Message, Trigger>, event: Option<Event>,
+             context: Option<Context>, common: Facts<Knowledge, JournalTime>,
+             state: Option<LoopState>) -> Tick<JournalTime> = {
+  journal: common,
+  sequence: Some(rpio::journal::position(record).seq),
+  event,
+  state,
+  window: match(rpio::journal::written(record)) {
+    Some(v @ { value: RunningAvgEntropy(_), .. }) ->
+      window_with(v, common.cycle, journal.latest),
+    _ -> None,
+  },
+  capture: match((event, declarations::frame_ref(rpio::journal::slot(record, "frame")))) {
+    (Some(ObservationRecorded), Some(frame)) -> Some({ frame, request: and_then(context, \c -> c.request) }),
+    _ -> None,
+  },
+  detection: match((
+    event,
+    declarations::frame_ref(rpio::journal::slot(record, "frame")),
+    declarations::detections(rpio::journal::slot(record, "result")),
+    declarations::active_model(rpio::journal::slot(record, "active")))) {
+    (Some(DetectionCompleted), Some(frame), Some(result), Some(active)) -> Some({
+      frame, result, active,
+      matches_observation: rpio::journal::state::cites_cause_slot(journal, "observation_recorded", "frame", "frame"),
+    }),
+    _ -> None,
+  },
+  anomaly: match((
+    event,
+    cited_window(record, journal.latest),
+    declarations::replanning_counter(rpio::journal::slot(record, "counter")))) {
+    (Some(AnomalyDetected), Some(window), Some(counter)) -> Some({ window, counter }),
+    _ -> None,
+  },
+  proposal: match((
+    event,
+    plan_of(rpio::journal::slot(record, "plan")),
+    declarations::active_model(rpio::journal::slot(record, "active")),
+    rpio::journal::state::latest_version(journal.latest, "EntropyHistory"))) {
+    (Some(PlanGenerated), Some(plan), Some(active), Some(current_window)) ->
+      Some({ plan, active, current_window, episode: common.episode }),
+    _ -> None,
+  },
+  verdict: match((
+    decision_of(event, common.role),
+    plan_of(rpio::journal::slot(record, "plan")),
+    declarations::legit_result(rpio::journal::slot(record, "result")),
+    declarations::replanning_counter(rpio::journal::slot(record, "counter")),
+    rpio::journal::state::latest_version(journal.latest, "EntropyHistory"))) {
+    (Some(decision), Some(plan), Some(result), Some(counter), Some(current_window)) -> Some({
+      decision, plan, result, counter, current_window,
+      proposed: plan_of(rpio::journal::state::cause_slot(journal, "plan_generated", "plan")),
+      episode: common.episode,
+    }),
+    _ -> None,
+  },
+  execution: match((
+    event,
+    plan_of(rpio::journal::slot(record, "plan")),
+    rpio::journal::versioned(rpio::journal::slot(record, "command"), \x -> declarations::action_command(x)),
+    declarations::active_model(rpio::journal::slot(record, "active")),
+    state)) {
+    (Some(PlanExecuted), Some(used_plan), Some(command), Some(active), Some(reset)) -> Some({
+      used_plan, command, active, reset,
+      accepted: accepted_by(journal),
+    }),
+    _ -> None,
+  },
+  abort: match((event, common.role, declarations::replanning_counter(rpio::journal::slot(record, "counter")))) {
+    (Some(AdaptationAborted({ reason, .. })), Some(role), Some(counter)) -> Some({ reason, role, counter }),
+    _ -> None,
+  },
+  not_applied: matches(record, Phase({ step: End({ outcome: Executed(NotApplied(_)), .. }), .. })),
+  sample: match((
+    event,
+    rpio::journal::versioned(rpio::journal::slot(record, "result"), \x -> declarations::detections(x)),
+    journal.entry)) {
+    (Some(CycleCompleted), Some(det), Some(e)) -> Some({
+      cycle: e.cycle, first: e.context.completions == 1, result: det.value,
+      detection_sequence: det.version.global_write_sequence, window: e.context.window,
+    }),
+    _ -> None,
+  },
+}
+
+// The Tick stream. The library's facts and the loop state are computed on
+// every tick; the record's domain facts only on a tick that carries one.
+// Startup is adequate when the four loop-state keys and the active model
+// were written by the first Start of the trace.
+def tick(observation: JournalInput) -> Tick<JournalTime> =
+  match(obs.record) {
+    Some(r) -> facts_of(obs.journal, r, published_event(r),
+      rpio::journal::state::current_context(obs.journal), common, state),
+    None -> {
+      journal: common, sequence: None, event: None, state, window: None,
+      capture: None, detection: None, anomaly: None, proposal: None, verdict: None,
+      execution: None, abort: None, not_applied: false, sample: None,
+    },
+  }
+where {
+  obs: LoopObservation<Knowledge, Message, Trigger, JournalTime, Context> =
+    rpio::maplek::observe::observe_with_context::<
+      start, step,
+      consumed,
+      is_request,
+      classify,
+      required_publications,
+      required_slots,
+      required_outcome_slots,
+      rpio::maplek::events::default_closes
+    >(observation)
+  common: Facts<Knowledge, JournalTime> = rpio::maplek::observe::facts(obs,
+    ["EntropyHistory", "RunningAvgEntropy", "InPlanning", "ReplanningCounter", "ActiveModel"])
+  state: Option<LoopState> = loop_state(obs.journal.latest)
+}

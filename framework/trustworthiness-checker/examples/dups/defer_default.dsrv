@@ -1,0 +1,6 @@
+// Use input file `defer.input`
+in x: Int
+in e: Expr<Int>
+out z: Int
+aux fallback: Expr<Int> = "x"
+z = defer(default(e, fallback)) // Similar to defer("x") if e is Deferred on first sample

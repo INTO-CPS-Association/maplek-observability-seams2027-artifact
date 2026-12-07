@@ -1,0 +1,23 @@
+use experimental::{modules, functions, generics, local_streams, tagged_unions, pattern_matching, newtypes}
+
+mod rpio_knowledge
+use rpio_knowledge
+
+use rpio::journal::timing
+use std::option
+
+newtype JournalTime = Unit
+
+in observation: timing::Observation<rpio_knowledge::Knowledge, rpio_knowledge::Message, rpio_knowledge::Trigger, JournalTime>
+aux swap = rpio::journal::timing::service_timing::<"swap_model">(observation)
+
+out pending: Bool = swap.pending
+out has_span: Bool = std::option::is_some(swap.span)
+out abandoned: Bool = match(swap.ended) {
+  Some(Abandoned) -> true,
+  _ -> false,
+}
+out completed: Bool = match(swap.ended) {
+  Some(Completed(Delivered)) -> true,
+  _ -> false,
+}

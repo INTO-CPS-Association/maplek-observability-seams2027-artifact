@@ -1,0 +1,22 @@
+{
+  "x": [
+    "/x",
+    "Int32"
+  ],
+  "y": [
+    "/y",
+    "Int32"
+  ],
+  "z": [
+    "/z",
+    "Int32"
+  ],
+  "graphConstraintX": [
+    "/graphConstraintX",
+    "Bool"
+  ],
+  "graphConstraintY": [
+    "/graphConstraintY",
+    "Bool"
+  ]
+}

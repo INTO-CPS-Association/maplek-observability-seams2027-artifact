@@ -1,0 +1,157 @@
+// Executable tutorial policy; numerical limits are illustrative.
+// ANCHOR: setup
+use experimental::high_level_dsrv
+mod turtlebot
+use turtlebot::*
+use rpio::maplek
+use rpio::journal::{Role}
+use rpio::journal::timing
+use rpio::journal::knowledge::{Access}
+use std::list
+use std::option::{self, Option}
+use std::stream
+use std::time::{Duration}
+
+in observation: Observation
+aux record: Option<Record> = rpio::journal::timing::record_of(observation)
+aux loop = rpio::maplek::loop(observation)
+// The loop's records follow the MAPLE-K protocol.
+out protocol_followed: Bool = loop.protocol_followed
+out adaptation_in_progress: Bool = matches(loop.episode, Active(_))
+// ANCHOR_END: setup
+
+// ANCHOR: evidence
+aux tick = rpio::journal::timing::tick(observation)
+// The trace stays in the run its first phase record names.
+out run_unchanged: Bool = !tick.new_run || std::option::is_none(tick.previous_phase_time)
+// Phase records arrive in time order.
+out phase_times_ordered: Bool = match((tick.previous_phase_time, tick.record_time)) {
+  (Some(previous), Some(time)) ->
+    !tick.is_phase_record || !std::time::is_backwards(std::time::between(previous, time)),
+  _ -> true,
+}
+// A reported anomaly's masks show an occluded sector.
+out anomaly_has_occlusion: Bool = match(loop.episode_step) {
+  Moved({ by: Opened({ evidence, .. }), .. }) -> match(evidence.value) {
+    BoolLidarMasks({ masks }) ->
+      std::list::any(masks, \m -> std::list::any(m.values, \bit -> bit)),
+    _ -> false,
+  },
+  _ -> true,
+}
+// ANCHOR_END: evidence
+
+// ANCHOR: knowledge_use
+aux plan_read_masks = rpio::journal::knowledge::last_access::<
+  Role::Plan, Access::Read, masks
+>(observation)
+aux newest_masks = rpio::journal::knowledge::latest::<masks>(observation)
+// A generated plan is based on the newest LiDAR masks.
+out plan_read_newest_masks: Bool = match(loop.episode_step) {
+  Moved({ by: Generated(_), .. }) -> std::option::known_eq(
+    rpio::journal::knowledge::version(plan_read_masks),
+    rpio::journal::knowledge::version(newest_masks.latest)),
+  _ -> true,
+}
+// A generated plan is based on the current LiDAR mask values.
+out plan_read_current_mask_values: Bool = match(loop.episode_step) {
+  Moved({ by: Generated(_), .. }) -> std::option::known_eq(
+    rpio::journal::knowledge::value(plan_read_masks),
+    rpio::journal::knowledge::value(newest_masks.latest)),
+  _ -> true,
+}
+// A generated plan is written by the Plan activation that generated it.
+out plan_written_by_planner: Bool = match(loop.episode_step) {
+  Moved({ by: Generated({ plan_activation, plan }), .. }) ->
+    matches(plan.written_by, Activation(writer) if writer == plan_activation),
+  _ -> true,
+}
+// ANCHOR_END: knowledge_use
+
+// ANCHOR: acceptance
+def commands_within_limits(k: Knowledge) -> Bool = match(k) {
+  Directions({ commands }) -> List.len(commands) > 0
+    && std::list::any(commands, \c -> abs(c.angleVelocity) > 0.0)
+    && std::list::all(commands, \c ->
+      abs(c.angleVelocity) <= 0.5 && c.duration > 0.0 && c.duration <= 10.0),
+  _ -> false,
+}
+// An accepted plan stays within the motion limits.
+out accepted_plan_within_limits: Bool = match(loop.episode_step) {
+  Moved({ from: Active({ plan: Some(p), .. }),
+          by: Accepted({ legitimate_result, .. }), .. }) ->
+    commands_within_limits(p.plan.value)
+    && matches(legitimate_result.value, VerificationInfo({ accepted: true })),
+  _ -> true,
+}
+// ANCHOR_END: acceptance
+
+// ANCHOR: execution
+// Execute starts only because a plan was accepted.
+out execution_authorised: Bool = match(record) {
+  Some(Phase({ activation: a @ { role: Execute, .. }, step: Start(_), .. })) ->
+    match(loop.episode_before) {
+      Active({ plan: Some({ accepted: Some(acc), .. }), .. }) ->
+        rpio::journal::woken_by(a, acc.legitimate_activation),
+      _ -> false,
+    },
+  _ -> true,
+}
+// The applied configuration is the accepted plan.
+out applied_config_matches_plan: Bool = match(loop.episode_step) {
+  Closed({ from: Active({ plan: Some(p), .. }), how: Applied({ effect }), .. }) ->
+    match((p.plan.value, effect.value)) {
+      (Directions({ commands: planned }), SpinConfig({ commands, period })) ->
+        planned == commands && period > 0,
+      _ -> false,
+    },
+  _ -> true,
+}
+out plans_applied: Int = std::stream::count_when(
+  false, matches(loop.episode_step, Closed({ how: Applied(_), .. })))
+// ANCHOR_END: execution
+
+// ANCHOR: progress
+// An episode rejects at most one plan.
+out rejections_within_limit: Bool = rejections <= 1
+where {
+  rejections: Int = std::stream::count_when(
+    matches(loop.episode_step, Moved({ by: Opened(_), .. })),
+    matches(loop.episode_step, Moved({ by: Rejected(_), .. })))
+}
+const planning_budget: Duration<JournalTime> = 2 s
+const validation_budget: Duration<JournalTime> = 1 s
+const execution_budget: Duration<JournalTime> = 1 s
+const episode_budget: Duration<JournalTime> = 5 s
+// Each adaptation stage, and the whole episode, finishes within its budget.
+out planning_on_time: Bool = !std::time::exceeds(loop.timing.plan, planning_budget)
+out validation_on_time: Bool = !std::time::exceeds(loop.timing.validation, validation_budget)
+out execution_on_time: Bool = !std::time::exceeds(loop.timing.execution, execution_budget)
+out episode_on_time: Bool = !std::time::exceeds(loop.timing.episode, episode_budget)
+const role_budget: Duration<JournalTime> = 1 s
+const analysis_budget: Duration<JournalTime> = 2 s
+def role_limit(role: Role) -> Duration<JournalTime> = match(role) {
+  Analysis -> analysis_budget,
+  _ -> role_budget,
+}
+// Each role is held within its budget, including the wait for its successor.
+out role_on_time: Bool = match(loop.cycle_before) {
+  Active({ role, .. }) -> !std::time::exceeds(loop.role_span, role_limit(role)),
+  _ -> true,
+}
+// An episode that closes is closed by an applied plan.
+out episode_closes_applied: Bool = match(loop.episode_step) {
+  Closed({ how: Applied(_), .. }) -> true,
+  Closed(_) -> false,
+  _ -> true,
+}
+// Every requirement above has held on every tick so far.
+out adaptation_requirements_held: Bool = default(adaptation_requirements_held[1], true)
+  && protocol_followed && plan_read_current_mask_values && plan_read_newest_masks
+  && accepted_plan_within_limits
+  && run_unchanged && phase_times_ordered
+  && anomaly_has_occlusion && plan_written_by_planner
+  && execution_authorised && applied_config_matches_plan && rejections_within_limit
+  && planning_on_time && validation_on_time && execution_on_time
+  && episode_on_time && role_on_time && episode_closes_applied
+// ANCHOR_END: progress

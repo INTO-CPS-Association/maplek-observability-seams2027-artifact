@@ -1,0 +1,26 @@
+study,parameter,value
+all,hardware,Intel Core i7-13700F; 16 cores / 24 hardware threads; 64 GiB RAM; Fedora Linux 44
+all,checker,dataflow runtime; gradual-typed-untimed semantics; synchronous policy
+RQ1,subject,strengthened behavioural root; actual callbacks with a scripted managed system
+RQ1,clock,fullcat.scheduled; first request 1002 s; request period 2 s; record tick 2^-8 s
+RQ1,captures,54
+RQ1,baseline records,3867
+RQ1,undetected classification,"Source outcomes missed and not-expressible are both Undetected in the paper; not-expressible is an evaluated-suite gap, not a language limitation"
+RQ1,window,120 s from journal mutation effect; declared fault interval for controlled execution
+RQ1,credit,Class-designated finding in the fault window; corresponding baseline/control finding quiet in aligned window; integrity and aggregate alarms do not earn credit
+RQ1,controls,Quiet only for the finding/window being compared; not a global zero-false-alarm assertion
+RQ1,scoring correction,Two fault-window anchors opened after their effect. Anchors and the effect-in-window gate were corrected; the full campaign was rerun with unchanged specifications. MF-09-U and MF-10-V changed to detected.
+RQ2,measurement,time.perf_counter_ns immediately before the sender's adapter.admit of manifest target_seq; end: time.perf_counter_ns in the independent Pub/Sub receiver immediately after receipt of the selected finding Bool true
+RQ2,finding pairing,the staged receipt helper carries the true Bool's exact journal sequence; it must equal manifest target_seq
+RQ2,reported subset,Nine rates 128..1536 records/s; six cases; 30 measurements plus one warm-up and one quiet control per case/rate. The additional 2048 records/s measurements are outside the paper and this package.
+RQ2,quantile,Nearest-rank empirical p95: sorted[ceil(0.95*n)-1]; warm-ups and controls excluded
+RQ2,build,bench-fast; jemalloc and diagnostics
+RQ2,affinity,Checker CPU 8; sender CPU 12; receiver CPU 14. Redis was observed on CPUs 0..23 rather than confined to expected CPU 2.
+RQ2,isolation,Two quiet-CPU windows before each trial; does not establish uninterrupted isolation. Simulation and perception inactive during replay.
+RQ3,scope,Dedicated consistency specifications; P1..P9 are paper C1..C9. P10 produced no violations and is excluded from reported findings.
+RQ3,view labels,Study -steps = paper -S; combinations replace -steps by -S. F retains all capabilities.
+RQ3,denominator,12270 independently labelled faults; 5626 controls; 1659 source rejections excluded before the eleven views
+RQ3,aggregate,Any property finding in a faulty case; unavailable and invalid-premise statuses do not count
+RQ3,property retention,"Intersection with that same property in F, divided by its F population; another property cannot substitute"
+RQ3,reference,TC and independent imperative reference checked status and violation at every projected input step
+RQ3,memory,Complete per-replay histories; no bounded-memory or performance claim

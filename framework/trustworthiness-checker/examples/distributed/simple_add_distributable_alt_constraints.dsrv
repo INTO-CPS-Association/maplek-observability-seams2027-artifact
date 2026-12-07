@@ -1,0 +1,20 @@
+language distributed
+
+in x: Int
+in y: Int
+in z: Int
+in c: Bool
+out w: Int
+out v: Int
+out distW: Bool
+out distV: Bool
+
+w = x + y
+v = z + w
+
+distW = if c
+        then monitored_at(w, A)
+        else monitored_at(w, B)
+distV = if c
+        then monitored_at(v, B)
+        else monitored_at(v, A)

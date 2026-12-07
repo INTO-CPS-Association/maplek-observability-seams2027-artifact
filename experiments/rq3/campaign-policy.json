@@ -1,0 +1,27 @@
+{
+  "version": "v4-boundary-1",
+  "writes": {
+    "Monitor": ["FrameRef"],
+    "Analysis": ["Detections", "EntropyHistory", "RunningAvgEntropy", "InPlanning", "ReplanningCounter"],
+    "Plan": ["CandidateModel", "InPlanning"],
+    "Legitimate": ["LegitResult", "ReplanningCounter", "InPlanning"],
+    "Execute": ["ActiveModel", "ActionCommand", "EntropyHistory", "RunningAvgEntropy", "InPlanning"]
+  },
+  "reads": {
+    "Analysis": ["FrameRef", "ActiveModel", "EntropyHistory", "InPlanning"],
+    "Plan": ["ActiveModel", "ReplanningCounter", "InPlanning"],
+    "Legitimate": ["CandidateModel", "RunningAvgEntropy", "ReplanningCounter", "EntropyHistory", "InPlanning"],
+    "Execute": ["LegitResult", "CandidateModel", "ActionCommand", "FrameRef", "Detections"]
+  },
+  "startup_monitor": ["ActiveModel", "EntropyHistory", "RunningAvgEntropy", "InPlanning", "ReplanningCounter"],
+  "handoff": {
+    "Analysis": {"topic": "observation_recorded", "keys": ["FrameRef"]},
+    "Plan": {"topics": ["anomaly_detected", "plan_rejected"], "keys": ["ReplanningCounter"]},
+    "Legitimate": {"topic": "plan_generated", "keys": ["CandidateModel"]},
+    "Execute": {"topic": "plan_validated", "keys": ["CandidateModel", "LegitResult"]}
+  },
+  "rmw": [["Analysis", "EntropyHistory"], ["Legitimate", "ReplanningCounter"]],
+  "cohort": "one callback read-only region; an own Write clears the cohort",
+  "subscriber_boundary": "one internal consumer per declared topic",
+  "reader_boundary": ["epoch", "loop", "producer", "key"]
+}

@@ -1,0 +1,464 @@
+# ============================================================
+# MANAGING SYSTEM config - MAPLE-K node wiring + adaptation policy.
+#
+# Event flow:
+#   sensor_data_received (Sensor tick or RobotBridge RPC)
+#                                       --> Monitor    --> observation_recorded
+#   observation_recorded                --> Analysis   --> detection_completed
+#                                                          (every cycle; unblocks
+#                                                          the RobotBridge)
+#                                                      --> anomaly_detected
+#   anomaly_detected                    --> Plan       --> plan_generated
+#   plan_generated                      --> Legitimate --> plan_validated  (accept)
+#                                                       --> plan_rejected  (re-plan loop)
+#   plan_rejected                       --> Plan       --> plan_generated
+#   plan_validated                      --> Execute    --> plan_executed
+#   (Analysis also publishes cycle_completed every cycle; Plan or Legitimate
+#   publish adaptation_aborted when no distinct candidate / budget is left.)
+#
+# All hosts are 127.0.0.1 on purpose: "localhost" resolves to ::1 first on
+# Windows and stalls ~21s per connection when redis only listens on IPv4.
+#
+# Managed-system deployment facts (robot IP, ports, model paths, camera) live
+# in managed_system/config.yaml, NOT here.
+# ============================================================
+
+# Adaptation policy - applied by build_nodes() onto the nodes that use each
+# value (Analysis: window/threshold, Plan: candidate, Legitimate: budget).
+Adaptation_Config:
+  entropy_window_size: 10
+  # Calibrated on the light box (plain-detect pseudo-entropy, many screws):
+  # healthy frames average ~0.19-0.22, degraded lighting >= 0.40. The mean
+  # over surviving detections plateaus just below 0.5 (weak detections drop
+  # out of the average as they fall under the conf floor), so 0.5 was
+  # unreachable; 0.35 separates the two bands cleanly.
+  entropy_threshold: 0.35
+  candidate_model_id: 2
+  max_replans: 3
+
+# Observation journal (rpio_observation, classic reference journal). This is the
+# template of one observed trial, not a node setting: an observed trial
+# (managing_system/observation_trial.py) copies it into every node section with
+# a fresh `namespace` (role and producer default to the node class name).
+# Nodes built from this file directly are not observed. The value types of the
+# Knowledge keys and messages are declared in observation_schema.json, which
+# the TC generator turns into DSRV declarations.
+Observation_Config:
+  loop: [screw_detection]
+
+Monitor_Config:
+  Logger_Config:
+    log_level: INFO
+    logger_type: redis
+    format: "%(asctime)s [%(levelname)s] %(name)s: %(message)s"
+    terminal: {}
+    file:
+      filename: MAPLE.log
+    redis:
+      host: 127.0.0.1
+      port: 6379
+      channel: Monitor:logs
+  knowledgeIn:
+    properties: null
+  knowledgeOut:
+    properties:
+      - property:
+          type: data
+          name: FrameRef
+          class: FrameRef
+          topic: /frame_ref
+          QoS: 10
+  eventIn:
+    properties:
+      - property:
+          type: event
+          name: sensor_data_received
+          class: "-"
+          topic: sensor_data_received
+          QoS: 10
+  eventOut:
+    properties:
+      - property:
+          type: event
+          name: observation_recorded
+          class: "-"
+          topic: observation_recorded
+          QoS: 10
+  Event_Manager_Config:
+    protocol: redis
+    host: 127.0.0.1
+    port: 6379
+  Message_Manager_Config:
+    protocol: redis
+    host: 127.0.0.1
+    port: 6379
+  Knowledge_Config:
+    knowledge_type: redis
+    host: 127.0.0.1
+    port: 6379
+    db: 0
+
+Analysis_Config:
+  Logger_Config:
+    log_level: INFO
+    logger_type: redis
+    format: "%(asctime)s [%(levelname)s] %(name)s: %(message)s"
+    terminal: {}
+    file:
+      filename: MAPLE.log
+    redis:
+      host: 127.0.0.1
+      port: 6379
+      channel: Analysis:logs
+  knowledgeIn:
+    properties:
+      - property:
+          type: data
+          name: FrameRef
+          class: FrameRef
+          topic: /frame_ref
+          QoS: 10
+  knowledgeOut:
+    properties:
+      - property:
+          type: data
+          name: Detections
+          class: Detections
+          topic: /detections
+          QoS: 10
+      - property:
+          type: data
+          name: EntropyHistory
+          class: EntropyHistory
+          topic: /entropy_history
+          QoS: 10
+      - property:
+          type: data
+          name: RunningAvgEntropy
+          class: RunningAvgEntropy
+          topic: /running_avg_entropy
+          QoS: 10
+  eventIn:
+    properties:
+      - property:
+          type: event
+          name: observation_recorded
+          class: "-"
+          topic: observation_recorded
+          QoS: 10
+  eventOut:
+    properties:
+      - property:
+          type: event
+          name: detection_completed
+          class: "-"
+          topic: detection_completed
+          QoS: 10
+      - property:
+          type: event
+          name: anomaly_detected
+          class: "-"
+          topic: anomaly_detected
+          QoS: 10
+      - property:
+          type: event
+          name: cycle_completed
+          class: "-"
+          topic: cycle_completed
+          QoS: 10
+  Event_Manager_Config:
+    protocol: redis
+    host: 127.0.0.1
+    port: 6379
+  Message_Manager_Config:
+    protocol: redis
+    host: 127.0.0.1
+    port: 6379
+  Knowledge_Config:
+    knowledge_type: redis
+    host: 127.0.0.1
+    port: 6379
+    db: 0
+
+Plan_Config:
+  Logger_Config:
+    log_level: INFO
+    logger_type: redis
+    format: "%(asctime)s [%(levelname)s] %(name)s: %(message)s"
+    terminal: {}
+    file:
+      filename: MAPLE.log
+    redis:
+      host: 127.0.0.1
+      port: 6379
+      channel: Plan:logs
+  knowledgeIn:
+    properties:
+      - property:
+          type: data
+          name: RunningAvgEntropy
+          class: RunningAvgEntropy
+          topic: /running_avg_entropy
+          QoS: 10
+      - property:
+          type: data
+          name: ActiveModel
+          class: ActiveModel
+          topic: /active_model
+          QoS: 10
+  knowledgeOut:
+    properties:
+      - property:
+          type: data
+          name: CandidateModel
+          class: CandidateModel
+          topic: /candidate_model
+          QoS: 10
+  eventIn:
+    properties:
+      - property:
+          type: event
+          name: anomaly_detected
+          class: "-"
+          topic: anomaly_detected
+          QoS: 10
+      - property:
+          type: event
+          name: plan_rejected
+          class: "-"
+          topic: plan_rejected
+          QoS: 10
+  eventOut:
+    properties:
+      - property:
+          type: event
+          name: plan_generated
+          class: "-"
+          topic: plan_generated
+          QoS: 10
+      - property:
+          type: event
+          name: adaptation_aborted
+          class: "-"
+          topic: adaptation_aborted
+          QoS: 10
+  Event_Manager_Config:
+    protocol: redis
+    host: 127.0.0.1
+    port: 6379
+  Message_Manager_Config:
+    protocol: redis
+    host: 127.0.0.1
+    port: 6379
+  Knowledge_Config:
+    knowledge_type: redis
+    host: 127.0.0.1
+    port: 6379
+    db: 0
+
+Legitimate_Config:
+  Logger_Config:
+    log_level: INFO
+    logger_type: redis
+    format: "%(asctime)s [%(levelname)s] %(name)s: %(message)s"
+    terminal: {}
+    file:
+      filename: MAPLE.log
+    redis:
+      host: 127.0.0.1
+      port: 6379
+      channel: Legitimate:logs
+  knowledgeIn:
+    properties:
+      - property:
+          type: data
+          name: CandidateModel
+          class: CandidateModel
+          topic: /candidate_model
+          QoS: 10
+      - property:
+          type: data
+          name: RunningAvgEntropy
+          class: RunningAvgEntropy
+          topic: /running_avg_entropy
+          QoS: 10
+  knowledgeOut:
+    properties:
+      - property:
+          type: data
+          name: LegitResult
+          class: LegitResult
+          topic: /legit_result
+          QoS: 10
+  eventIn:
+    properties:
+      - property:
+          type: event
+          name: plan_generated
+          class: "-"
+          topic: plan_generated
+          QoS: 10
+  eventOut:
+    properties:
+      - property:
+          type: event
+          name: plan_validated
+          class: "-"
+          topic: plan_validated
+          QoS: 10
+      - property:
+          type: event
+          name: plan_rejected
+          class: "-"
+          topic: plan_rejected
+          QoS: 10
+      - property:
+          type: event
+          name: adaptation_aborted
+          class: "-"
+          topic: adaptation_aborted
+          QoS: 10
+  Event_Manager_Config:
+    protocol: redis
+    host: 127.0.0.1
+    port: 6379
+  Message_Manager_Config:
+    protocol: redis
+    host: 127.0.0.1
+    port: 6379
+  Knowledge_Config:
+    knowledge_type: redis
+    host: 127.0.0.1
+    port: 6379
+    db: 0
+
+Execute_Config:
+  Logger_Config:
+    log_level: INFO
+    logger_type: redis
+    format: "%(asctime)s [%(levelname)s] %(name)s: %(message)s"
+    terminal: {}
+    file:
+      filename: MAPLE.log
+    redis:
+      host: 127.0.0.1
+      port: 6379
+      channel: Execute:logs
+  knowledgeIn:
+    properties:
+      - property:
+          type: data
+          name: LegitResult
+          class: LegitResult
+          topic: /legit_result
+          QoS: 10
+  knowledgeOut:
+    properties:
+      - property:
+          type: data
+          name: ActionCommand
+          class: ActionCommand
+          topic: /action_command
+          QoS: 10
+      - property:
+          type: data
+          name: ActiveModel
+          class: ActiveModel
+          topic: /active_model
+          QoS: 10
+  eventIn:
+    properties:
+      - property:
+          type: event
+          name: plan_validated
+          class: "-"
+          topic: plan_validated
+          QoS: 10
+  eventOut:
+    properties:
+      - property:
+          type: event
+          name: plan_executed
+          class: "-"
+          topic: plan_executed
+          QoS: 10
+  Event_Manager_Config:
+    protocol: redis
+    host: 127.0.0.1
+    port: 6379
+  Message_Manager_Config:
+    protocol: redis
+    host: 127.0.0.1
+    port: 6379
+  Knowledge_Config:
+    knowledge_type: redis
+    host: 127.0.0.1
+    port: 6379
+    db: 0
+
+# The UR-pendant XML-RPC bridge (bridge.py) - only wired by real_main.py.
+# It injects sensor_data_received into the loop, waits for
+# detection_completed, and serves coords from Detections/FrameRef knowledge.
+RobotBridge_Config:
+  Logger_Config:
+    log_level: INFO
+    logger_type: redis
+    format: "%(asctime)s [%(levelname)s] %(name)s: %(message)s"
+    terminal: {}
+    file:
+      filename: MAPLE.log
+    redis:
+      host: 127.0.0.1
+      port: 6379
+      channel: RobotBridge:logs
+  knowledgeIn:
+    properties:
+      - property:
+          type: data
+          name: Detections
+          class: Detections
+          topic: /detections
+          QoS: 10
+      - property:
+          type: data
+          name: FrameRef
+          class: FrameRef
+          topic: /frame_ref
+          QoS: 10
+  knowledgeOut:
+    properties:
+      - property:
+          type: data
+          name: Detections
+          class: Detections
+          topic: /detections
+          QoS: 10
+  eventIn:
+    properties:
+      - property:
+          type: event
+          name: detection_completed
+          class: "-"
+          topic: detection_completed
+          QoS: 10
+  eventOut:
+    properties:
+      - property:
+          type: event
+          name: sensor_data_received
+          class: "-"
+          topic: sensor_data_received
+          QoS: 10
+  Event_Manager_Config:
+    protocol: redis
+    host: 127.0.0.1
+    port: 6379
+  Message_Manager_Config:
+    protocol: redis
+    host: 127.0.0.1
+    port: 6379
+  Knowledge_Config:
+    knowledge_type: redis
+    host: 127.0.0.1
+    port: 6379
+    db: 0

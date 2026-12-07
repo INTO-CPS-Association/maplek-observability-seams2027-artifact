@@ -1,0 +1,6 @@
+GPL
+
+This artifact and all vendored components (including framework/rpio,
+framework/rpio/rpclpy/rpio_observation, framework/trustworthiness-checker,
+and case-study) are distributed under the GNU GPL version 3 mode of the
+INTO-CPS Association Public License (ICAPL v1.0). See LICENSE.md and GPL-3.0.txt.

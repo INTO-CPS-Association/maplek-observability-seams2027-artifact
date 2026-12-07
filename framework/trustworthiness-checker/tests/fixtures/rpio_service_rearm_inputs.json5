@@ -1,0 +1,17 @@
+{
+  sources: {
+    journal: {
+      kind: "rpio-observation-clock-file",
+      variable: "observation",
+      journal_clock: "fixture.journal",
+      files: ["tests/fixtures/journal/lab/service-rearm.jsonl"],
+      capture_checks: [
+        {
+          records: 8,
+          sha256: "c414ca0f79e0be80f3eb889a00485a420f926c7ed4b8474e427884a749b1f28e",
+          journal_clock: "fixture.journal",
+        },
+      ],
+    },
+  },
+}

@@ -1,0 +1,14 @@
+case_id,role,status_strengthened,findings_strengthened
+scheduled-baseline,baseline,complete,bounded_abort=2;ever_violation=2174;recovery_pending=511;safety_violation=2;violation=2
+budget-episode-accept-control,control,complete,conformance_violation=3;ever_violation=1770;recovery_pending=253;responsibility_late=3;violation=3
+budget-episode-control,control,complete,bounded_abort=1;conformance_violation=3;ever_violation=1805;recovery_pending=258;responsibility_late=3;safety_violation=1;violation=4
+cf02-outside-both-windows,control,complete,recovery_pending=774
+mf04c-single-inference-control,control,complete,
+mf06v-control,control,complete,
+mf07s-interleaved-control,control,complete,recovery_pending=253
+mf09w-gate-control,control,complete,ever_violation=1677;not_better=1;recovery_pending=253;safety_violation=1;violation=1
+mf11c-single-effect-control,control,complete,recovery_pending=258
+sc01-healthy,control,complete,
+sc09-retry-exhausted,control,complete,bounded_abort=67;conformance_violation=201;ever_violation=8990;repeated_proposal=201;safety_violation=67;violation=268
+cf02-fast-outside-cycle-window,discriminator,complete,ever_warning=262;recovery_pending=774;stability_warning=1;warning=1
+mf04u-false-absence,discriminator,complete,ever_warning=1679;missing_entropy=1;warning=1

@@ -1,0 +1,34 @@
+{
+  "CS3Alert": [
+    "/CS3Alert",
+    "Int32"
+  ],
+  "SC3Alert": [
+    "/SC3Alert",
+    "Int32"
+  ],
+  "VL3Alert": [
+    "/VL3Alert",
+    "Int32"
+  ],
+  "HC3Alert": [
+    "/HC3Alert",
+    "Int32"
+  ],
+  "aabbR3C": [
+    "/aabbR3C",
+    "Bool"
+  ],
+  "aabbR3S": [
+    "/aabbR3S",
+    "Bool"
+  ],
+  "aabbR3V": [
+    "/aabbR3V",
+    "Bool"
+  ],
+  "aabbR3H": [
+    "/aabbR3H",
+    "Bool"
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  sources: {
+    journal: {
+      kind: "rpio-observation-clock-file",
+      variable: "observation",
+      journal_clock: "fixture.journal",
+      files: ["tests/fixtures/journal/lab/service-pending.jsonl"],
+      capture_checks: [
+        {
+          records: 2,
+          sha256: "d3876960bd33b78f733f3fb3ebe8ea628fac43da6e82c89c920e83a9592285e5",
+          journal_clock: "fixture.journal",
+        },
+      ],
+      clock_samples: [{time: 12.0, through: 2}, {time: 14.0, through: 2}],
+    },
+  },
+}

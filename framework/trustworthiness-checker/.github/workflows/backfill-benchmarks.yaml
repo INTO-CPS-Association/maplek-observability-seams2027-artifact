@@ -1,0 +1,106 @@
+name: Backfill benchmark history
+
+on:
+  workflow_dispatch:
+    inputs:
+      only-hard-dynamic-defer:
+        description: Backfill only the hard dynamic/defer dashboard benchmark
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: main-benchmarks
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.matrix.outputs.matrix }}
+      has_work: ${{ steps.matrix.outputs.has_work }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/checkout@v5
+        with:
+          ref: benchmark-data
+          path: benchmark-data
+      - id: matrix
+        run: |
+          matrix_args=()
+          if [ "${{ inputs.only-hard-dynamic-defer }}" = "true" ]; then
+            matrix_args+=(--only-hard-dynamic-defer)
+          fi
+          matrix="$(python scripts/benchmark_backfill_matrix.py benchmark-data/benchmarks/data.js "${matrix_args[@]}")"
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+          if [ "$matrix" = '{"include":[]}' ]; then
+            echo "has_work=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_work=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  benchmark:
+    needs: prepare
+    if: needs.prepare.outputs.has_work == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix: ${{ fromJSON(needs.prepare.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          path: tools
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ matrix.sha }}
+          path: historical
+      - uses: actions-rust-lang/setup-rust-toolchain@v1
+      - name: Backport benchmark definitions
+        run: python tools/scripts/prepare_historical_benchmarks.py historical --benchmarks '${{ matrix.benchmarks }}'
+      - name: Run pinned historical benchmarks
+        run: |
+          python tools/scripts/run_historical_benchmarks.py historical \
+            --benchmarks '${{ matrix.benchmarks }}' \
+            --sha '${{ matrix.sha }}' \
+            --output backfill-result/result.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: benchmark-backfill-${{ matrix.sha }}
+          path: backfill-result/result.json
+          if-no-files-found: error
+
+  merge:
+    needs: [prepare, benchmark]
+    if: needs.prepare.outputs.has_work == 'true' && needs.benchmark.result == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          path: tools
+      - uses: actions/checkout@v5
+        with:
+          ref: benchmark-data
+          path: benchmark-data
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: benchmark-backfill-*
+          path: results
+          merge-multiple: false
+      - name: Merge and validate history
+        run: |
+          python tools/scripts/merge_benchmark_backfill.py benchmark-data/benchmarks/data.js results
+          python tools/scripts/validate_benchmark_data.py benchmark-data/benchmarks/data.js
+      - name: Push recovered measurements
+        working-directory: benchmark-data
+        run: |
+          git config user.name github-actions[bot]
+          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git add benchmarks/data.js
+          git diff --cached --quiet || git commit -m 'Backfill dashboard benchmarks'
+          git push origin benchmark-data

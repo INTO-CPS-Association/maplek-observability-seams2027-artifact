@@ -1,0 +1,21 @@
+term,meaning
+O,Omission
+C,Commission
+E,Early
+L,Late
+V,Value
+TB,Configured engineering-budget timing fault; provisional budgets are not physical-safety claims
+TC,Causal-order or staleness fault; distinct from elapsed-time budgets
+A,Architecture/code responsibility
+S,SHARD worksheet cell
+M,Managed-condition analysis
+O (provenance),Closed-loop outcome analysis
+I1,Local evidence/service integrity
+I2,Adaptation decision/protocol integrity
+I3,Externally consumed result/deployed action or closed-loop objective integrity
+impact,Descriptive and unweighted; physical severity unassessed
+MF suffixes,U unavailable (MF-09: unsound); W withheld; C spurious/repeated; T premature/stale/association; V incorrect value; S selection
+assessment unit,65 guideword cells; applicable occurrences inherit service rows subject to NA-01..NA-13; not 65 faults per scenario
+class unit,Primary case per catalogue class; variants do not enlarge the class denominator
+managed condition,May remain open without a managing-loop failure; closure is not a bounded deadline
+closed-loop failure,Outcome-analysis classes supplement the SHARD service-deviation classes

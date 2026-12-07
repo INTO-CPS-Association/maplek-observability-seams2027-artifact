@@ -1,0 +1,4 @@
+in x: Int
+in e: Int
+out z: Int
+z = update(x, e)

@@ -1,0 +1,34 @@
+{
+  "CS2Alert": [
+    "/CS2Alert",
+    "Int32"
+  ],
+  "SC2Alert": [
+    "/SC2Alert",
+    "Int32"
+  ],
+  "VL2Alert": [
+    "/VL2Alert",
+    "Int32"
+  ],
+  "HC2Alert": [
+    "/HC2Alert",
+    "Int32"
+  ],
+  "aabbR2C": [
+    "/aabbR2C",
+    "Bool"
+  ],
+  "aabbR2S": [
+    "/aabbR2S",
+    "Bool"
+  ],
+  "aabbR2V": [
+    "/aabbR2V",
+    "Bool"
+  ],
+  "aabbR2H": [
+    "/aabbR2H",
+    "Bool"
+  ]
+}

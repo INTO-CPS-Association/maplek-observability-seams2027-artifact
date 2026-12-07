@@ -1,0 +1,3 @@
+{
+    "specification": "in x: Int\nout z: Int\nz = default(z[1], 0) + x"
+}

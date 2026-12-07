@@ -1,0 +1,14 @@
+id,scope,rationale
+NA-01,KSV-01 L,no independent storage deadline; consuming transfer TB or stale-read TC
+NA-02,KSV-02 L,no independent persistence deadline; consuming-service timing owns delay
+NA-03,KSV-03 L,no independent persistence deadline; subsequent stale use is TC at consumer
+NA-04,SC-01.T05.SV-04 O,Healthy evidence activates no episode-admission obligation; Commission remains applicable.
+NA-05,"SC-02.T05–T11 adaptive services, all","Non-adaptive task must not enter this path; unsolicited activation is considered at SV-04 C, not phantom downstream services."
+NA-06,SC-05 absent-evidence T05.KSV-01 O (append only),No qualifying entropy exists to append; initial frame/detection retention remains applicable.
+NA-07,SC-05 absent-evidence T05.SV-04 O,Starvation alone does not satisfy the existing full degraded-window admission rule.
+NA-08,SC-09b.T07.SV-06 all,No distinct candidate exists to evaluate.
+NA-09,SC-09b.T08.SV-07 and SV-08 all,Planner aborts before a legitimacy decision; no authorization/retry obligation.
+NA-10,SC-09a final rejection T08.SV-08 O,"Budget exhaustion requires terminal abort, not another retry. Commission beyond budget remains applicable."
+NA-11,SC-09a/b.T09.SV-09 O,"No authorized action exists; absent execution is correct, unsolicited execution remains a fault."
+NA-12,SC-09a/b.T10.KSV-03 O (deployment write only),Abort must preserve deployed model; no new acknowledged action is owed.
+NA-13,All successful T08.SV-08 O; all rejected T08.SV-07 O,Success does not require retry; rejection does not require authorization.
