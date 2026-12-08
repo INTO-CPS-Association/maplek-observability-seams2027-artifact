@@ -1,4 +1,4 @@
-# Extending and applying the observation and monitoring framework
+# Extending and applying the observation and monitoring framework to new use cases
 
 ## Part 1: Add a property to the screw-detection monitor
 
